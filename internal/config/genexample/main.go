@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/modelpick"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/modelpick"
 )
 
 type awesomeProvider struct {
@@ -41,7 +41,7 @@ var trainRE = regexp.MustCompile(`train(s|ed|ing)? on|used to (train|improve)|fo
 var logRE = regexp.MustCompile(`\blog(s|ged|ging)?\b|\bretain(s|ed)?\b|\bcollect(s|ed)?\b|\bstore(s|d)?\b`)
 
 // keylessRE matches offers that awesome-free-ai describes as usable without
-// an API key; such providers get no secret, so muster can use them at once.
+// an API key; such providers get no secret, so eMuster can use them at once.
 var keylessRE = regexp.MustCompile(`\bno (api )?key\b|without an api key|\banonymous(ly)?\b`)
 
 // recommendedModels are the models awesome-free-ai itself recommends (see its

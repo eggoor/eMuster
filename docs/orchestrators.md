@@ -1,7 +1,7 @@
 # Orchestrator protocol
 
 This page is for an AI agent that delegates subtasks to other AI providers through
-muster. Follow the protocol below; it works for both agent jobs (which edit files in
+eMuster. Follow the protocol below; it works for both agent jobs (which edit files in
 an isolated copy of a repository) and API jobs (text in, text out).
 [examples/thrifty-mode.md](../examples/thrifty-mode.md) turns this protocol into
 standing instructions an agent follows whenever the user asks it to be thrifty.
@@ -9,12 +9,12 @@ standing instructions an agent follows whenever the user asks it to be thrifty.
 ## 1. See who is available
 
 ```sh
-muster list --json
+emuster list --json
 ```
 
 This prints a JSON array. Each element has:
 
-- `id` — pass to `muster run --provider` or `muster check`.
+- `id` — pass to `emuster run --provider` or `emuster check`.
 - `kind` — `agent` (an agent CLI) or `api` (a chat model). Agent CLIs do agent jobs; an
   API provider does them too when it lists `code` or when you name it (see
   [Run jobs](#3-run-jobs)).
@@ -24,7 +24,7 @@ This prints a JSON array. Each element has:
 - `availability` — `available`, `disabled until <time>: <reason>`, or `missing <exe>`.
 - `description` — optional human-readable description.
 
-Choose only providers whose `availability` is `available`. Use `muster check [ids...]`
+Choose only providers whose `availability` is `available`. Use `emuster check [ids...]`
 if you need to verify a provider before a batch (API checks confirm the secret exists
 and `GET /models` lists the model; `--deep` sends a one-line chat request). Note that
 starting a disabled provider through `--provider` is still governed by its state; check
@@ -38,7 +38,7 @@ its role, context, the files it is allowed to touch, the checks it must run, and
 not commit". See the [brief template](#brief-template).
 
 Never put secret values, tokens, API keys or credentials in a brief — not even for
-providers you trust. Providers get secrets from muster's secret store via configuration
+providers you trust. Providers get secrets from eMuster's secret store via configuration
 references (`secret:<name>`), never from prompt text.
 
 ## 3. Run jobs
@@ -46,13 +46,13 @@ references (`secret:<name>`), never from prompt text.
 Agent jobs (the provider CLI edits files in an isolated copy of the repo):
 
 ```sh
-muster run --auto --kind agent --cap code --repo . --brief b.md --json
+emuster run --auto --kind agent --cap code --repo . --brief b.md --json
 ```
 
 or select specific providers in order:
 
 ```sh
-muster run --provider opencode-iceman --brief b.md --repo . --json
+emuster run --provider opencode-iceman --brief b.md --repo . --json
 ```
 
 Useful options:
@@ -67,7 +67,7 @@ Useful options:
 - `--timeout D` — override the provider timeout.
 - `--json` — global flag, accepted before or after the command.
 
-An API provider can do an agent job as well. muster is the agent then: it sends the
+An API provider can do an agent job as well. eMuster is the agent then: it sends the
 model your brief and the files the model asks for, makes the model's edits in the job's
 copy, and returns the model's report. `--auto` considers API providers that list `code`;
 with `--provider` you can name any of them. For these jobs:
@@ -85,10 +85,10 @@ with `--provider` you can name any of them. For these jobs:
 API jobs need no repo; the answer is written to `<job>/response.md` and printed:
 
 ```sh
-muster run --auto --kind api --cap text --brief brief.md --json
+emuster run --auto --kind api --cap text --brief brief.md --json
 ```
 
-`muster run --json` reports the job id and the outcome. Capture the job id — it is the
+`emuster run --json` reports the job id and the outcome. Capture the job id — it is the
 argument to `show`, `diff` and `take`. Other fields:
 
 - `status` — `ok`, `no_change`, `partial`, `limited`, `failed` or `no-provider`; `reason`
@@ -99,19 +99,19 @@ argument to `show`, `diff` and `take`. Other fields:
 - `provider`, `model`, and `skipped` with the providers passed over and why.
 
 The job directory is
-`<state>/jobs/<job-id>/` (resolve `<state>` with `muster paths --json`); its
+`<state>/jobs/<job-id>/` (resolve `<state>` with `emuster paths --json`); its
 `job.json` records provider, brief path, source, status, times and outcome, while
 `output.log` and, for API providers, `response.md` hold the provider output.
 
 You may run jobs in parallel only on **disjoint files**: each worker must be allowed to
-edit a different set of files, because `muster take` applies whole-file changes and
+edit a different set of files, because `emuster take` applies whole-file changes and
 overlapping jobs would conflict.
 
 ## 4. Review the result before taking it
 
 ```sh
-muster diff JOB
-muster show JOB
+emuster diff JOB
+emuster show JOB
 ```
 
 Read the unified diff, then run the project's checks in the job workspace
@@ -131,14 +131,14 @@ for the rest.
 ## 5. Take the changes
 
 ```sh
-muster take JOB
+emuster take JOB
 ```
 
-`muster take` applies the job's changes to the source directory. It refuses with exit
+`emuster take` applies the job's changes to the source directory. It refuses with exit
 code 6 (`*ConflictError`) if any affected file in the source no longer matches its
 base hash or an added file already exists. If the changes are rejected by review or
 conflict, do not force blindly: send a correction brief as a new job that describes
-the problem and the files concerned. Use `muster take JOB --force` only when the user
+the problem and the files concerned. Use `emuster take JOB --force` only when the user
 explicitly asks for it.
 
 ## Exit codes
@@ -151,7 +151,7 @@ explicitly asks for it.
 | 3 | No provider available |
 | 4 | All candidates limited (rate limit, quota or login, or the request was too large) |
 | 5 | Provider failed (non-limit failure), or the job is only partly done (`partial`) |
-| 6 | Conflict on `muster take` |
+| 6 | Conflict on `emuster take` |
 
 On exit code 3 or 4, report that no usable provider is available; do not retry in a
 tight loop. On 5, inspect the output and decide whether a different provider or a
@@ -162,13 +162,13 @@ correction job instead of forcing.
 
 1. **Disjoint files for parallel jobs.** Never run two agent jobs in parallel if their
    allowed file sets overlap.
-2. **Review before take.** Run `muster diff JOB` and the relevant checks before
-   `muster take JOB`.
+2. **Review before take.** Run `emuster diff JOB` and the relevant checks before
+   `emuster take JOB`.
 3. **Paid and training providers need the user's approval.** Do not pass
    `--allow-paid` for providers with `cost: "paid"` or `--allow-training` for
    providers with `data_policy: "trains"` unless the user explicitly approved it for
    this task.
-4. **Never send secrets in briefs.** Reference secrets only through muster's config
+4. **Never send secrets in briefs.** Reference secrets only through eMuster's config
    and secret store; keep tokens out of prompts, briefs, logs and diffs.
 5. **Do not commit.** Briefs tell workers not to commit, and the orchestrator must not
    commit or push unless the user asks.

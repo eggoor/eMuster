@@ -47,16 +47,16 @@ if ($archEnv -eq 'AMD64') {
     throw "Unsupported processor architecture: $archEnv"
 }
 
-$installDir = Get-EnvOrEmpty 'MUSTER_INSTALL_DIR'
+$installDir = Get-EnvOrEmpty 'EMUSTER_INSTALL_DIR'
 if ($installDir -eq '') {
     $localAppData = Get-EnvOrEmpty 'LOCALAPPDATA'
     if ($localAppData -eq '') {
-        throw 'LOCALAPPDATA is not set; set MUSTER_INSTALL_DIR'
+        throw 'LOCALAPPDATA is not set; set EMUSTER_INSTALL_DIR'
     }
-    $installDir = Join-Path (Join-Path $localAppData 'Programs') 'muster'
+    $installDir = Join-Path (Join-Path $localAppData 'Programs') 'emuster'
 }
 
-$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('muster-install-' + [Guid]::NewGuid().ToString('N'))
+$tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('emuster-install-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tempDir -Force | Out-Null
 
 try {
@@ -68,13 +68,13 @@ try {
         if ($null -eq $goCmd) {
             throw '-FromSource requires go on PATH'
         }
-        $built = Join-Path $tempDir 'muster.exe'
+        $built = Join-Path $tempDir 'emuster.exe'
         $oldCgo = Get-EnvOrEmpty 'CGO_ENABLED'
         $env:CGO_ENABLED = '0'
         try {
             Push-Location -LiteralPath $FromSource
             try {
-                & go build -o $built ./cmd/muster
+                & go build -o $built ./cmd/emuster
                 if ($LASTEXITCODE -ne 0) {
                     throw 'go build failed'
                 }
@@ -92,13 +92,13 @@ try {
     } else {
         $base = $DownloadBase
         if ($base -eq '') {
-            $base = Get-EnvOrEmpty 'MUSTER_DOWNLOAD_BASE'
+            $base = Get-EnvOrEmpty 'EMUSTER_DOWNLOAD_BASE'
         }
         if ($base -eq '') {
-            $base = 'https://github.com/eggoor/muster/releases/latest/download'
+            $base = 'https://github.com/eggoor/eMuster/releases/latest/download'
         }
         $base = $base.TrimEnd('/')
-        $asset = 'muster_windows_' + $arch + '.exe'
+        $asset = 'emuster_windows_' + $arch + '.exe'
         $downloaded = Join-Path $tempDir $asset
         try {
             Invoke-WebRequest -UseBasicParsing -Uri ($base + '/' + $asset) -OutFile $downloaded
@@ -152,8 +152,8 @@ try {
     if (-not (Test-Path -LiteralPath $installDir)) {
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     }
-    $target = Join-Path $installDir 'muster.exe'
-    $tempTarget = Join-Path $installDir ('muster.exe.tmp.' + [Guid]::NewGuid().ToString('N'))
+    $target = Join-Path $installDir 'emuster.exe'
+    $tempTarget = Join-Path $installDir ('emuster.exe.tmp.' + [Guid]::NewGuid().ToString('N'))
     Copy-Item -LiteralPath $sourceExe -Destination $tempTarget -Force
     try {
         Move-Item -LiteralPath $tempTarget -Destination $target -Force
@@ -163,7 +163,7 @@ try {
         }
         throw
     }
-    Write-Host "Installed muster to $target"
+    Write-Host "Installed eMuster to $target"
 
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
     if ($null -eq $userPath) {
@@ -189,12 +189,12 @@ try {
             [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
             Write-Host "Added $installDir to your user PATH. Open a new terminal to use it."
         } else {
-            Write-Host "Add $installDir to your PATH to run 'muster' from a new terminal."
+            Write-Host "Add $installDir to your PATH to run 'emuster' from a new terminal."
         }
     }
 
     if (-not $NoSetup) {
-        $runSetup = Read-YesNo 'Run "muster setup" now? [y/N]'
+        $runSetup = Read-YesNo 'Run "emuster setup" now? [y/N]'
         if ($runSetup) {
             & $target setup
             if ($LASTEXITCODE -ne 0) {

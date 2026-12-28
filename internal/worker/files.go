@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 // Limits on what one message to the model may carry, in bytes unless noted.
@@ -74,7 +74,7 @@ func (f *files) do(a action, room int) (result, error) {
 		return f.list(name)
 	}
 	if f.job.Ignored(name) {
-		return result{}, errors.New("muster does not keep changes in this folder")
+		return result{}, errors.New("eMuster does not keep changes in this folder")
 	}
 	change := a.kind + "\n" + strings.Join(a.body, "\n")
 	if a.kind == "edit" && f.last[name] == change {

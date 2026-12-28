@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/secret/bundle"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/secret/bundle"
 )
 
 func writePassphraseFile(t *testing.T, dir, name, content string) string {
@@ -402,7 +402,7 @@ func TestSecretExport(t *testing.T) {
 				if code != exitUsage {
 					t.Fatalf("exit=%d want=%d out=%q err=%q", code, exitUsage, out, errOut)
 				}
-				if !strings.Contains(errOut, "usage: muster secret export") {
+				if !strings.Contains(errOut, "usage: emuster secret export") {
 					t.Fatalf("stderr=%q", errOut)
 				}
 			})
@@ -588,7 +588,7 @@ func TestSecretImportBundle(t *testing.T) {
 				if code != exitUsage {
 					t.Fatalf("exit=%d want=%d out=%q err=%q", code, exitUsage, out, errOut)
 				}
-				if !strings.Contains(errOut, "usage: muster secret import") {
+				if !strings.Contains(errOut, "usage: emuster secret import") {
 					t.Fatalf("stderr=%q", errOut)
 				}
 			})
@@ -937,17 +937,17 @@ func TestSecretImportExistingModes(t *testing.T) {
 			}},
 		},
 		Secrets: map[string]config.SecretSpec{
-			"alpha": {Env: "MUSTER_TRANSFER_ALPHA_ENV"},
+			"alpha": {Env: "EMUSTER_TRANSFER_ALPHA_ENV"},
 		},
 	})
 	base := []string{"--config-dir", configDir, "--state-dir", stateDir}
 	dotenvPath := filepath.Join(root, ".env")
-	if err := os.WriteFile(dotenvPath, []byte("MUSTER_TRANSFER_ALPHA_ENV=dotenv-val\n"), 0o600); err != nil {
+	if err := os.WriteFile(dotenvPath, []byte("EMUSTER_TRANSFER_ALPHA_ENV=dotenv-val\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	t.Run("from-env still works", func(t *testing.T) {
-		t.Setenv("MUSTER_TRANSFER_ALPHA_ENV", "env-val")
+		t.Setenv("EMUSTER_TRANSFER_ALPHA_ENV", "env-val")
 		st := &fakeSecretStore{values: map[string]string{}, where: map[string]string{}}
 		d := baseDeps(now)
 		d.newSecret = func(specs map[string]config.SecretSpec, userConfigDir string, env func(string) string) secret.Store {
@@ -963,7 +963,7 @@ func TestSecretImportExistingModes(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &items); err != nil {
 			t.Fatalf("unmarshal: %v\n%s", err, out)
 		}
-		want := []secretImportItem{{Name: "alpha", Source: "env MUSTER_TRANSFER_ALPHA_ENV", Status: "imported"}}
+		want := []secretImportItem{{Name: "alpha", Source: "env EMUSTER_TRANSFER_ALPHA_ENV", Status: "imported"}}
 		if !reflect.DeepEqual(items, want) {
 			t.Fatalf("items=%+v want=%+v", items, want)
 		}
@@ -973,7 +973,7 @@ func TestSecretImportExistingModes(t *testing.T) {
 	})
 
 	t.Run("dotenv still works", func(t *testing.T) {
-		t.Setenv("MUSTER_TRANSFER_ALPHA_ENV", "")
+		t.Setenv("EMUSTER_TRANSFER_ALPHA_ENV", "")
 		st := &fakeSecretStore{values: map[string]string{}, where: map[string]string{}}
 		d := baseDeps(now)
 		d.newSecret = func(specs map[string]config.SecretSpec, userConfigDir string, env func(string) string) secret.Store {
@@ -989,7 +989,7 @@ func TestSecretImportExistingModes(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &items); err != nil {
 			t.Fatalf("unmarshal: %v\n%s", err, out)
 		}
-		want := []secretImportItem{{Name: "alpha", Source: "dotenv MUSTER_TRANSFER_ALPHA_ENV", Status: "imported"}}
+		want := []secretImportItem{{Name: "alpha", Source: "dotenv EMUSTER_TRANSFER_ALPHA_ENV", Status: "imported"}}
 		if !reflect.DeepEqual(items, want) {
 			t.Fatalf("items=%+v want=%+v", items, want)
 		}

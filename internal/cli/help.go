@@ -8,27 +8,27 @@ import (
 	"strings"
 )
 
-const overview = `muster hands coding and text tasks to the AI tools you already have: agent CLIs
+const overview = `eMuster hands coding and text tasks to the AI tools you already have: agent CLIs
 such as OpenCode, Codex, Gemini CLI and Copilot, and free OpenAI-compatible APIs.
 It picks a provider you allow that is available, falls back when one hits its limit,
 and runs agent jobs on a copy of your repository, so nothing changes until you take it.
 
 Get started:
-  muster setup                                   write the provider catalog, find agent CLIs
-  muster secret set ID                           store a provider's API key
-  muster check --deep ID                         test that a provider answers
+  emuster setup                                   write the provider catalog, find agent CLIs
+  emuster secret set ID                           store a provider's API key
+  emuster check --deep ID                         test that a provider answers
 
 Typical job:
-  muster run --auto --repo . --brief task.md     an agent works on a copy of the repo
-  muster diff JOB                                review its changes
-  muster take JOB                                apply them to the repo
-  muster run --auto --kind api --brief q.md      ask a free API instead
+  emuster run --auto --repo . --brief task.md     an agent works on a copy of the repo
+  emuster diff JOB                                review its changes
+  emuster take JOB                                apply them to the repo
+  emuster run --auto --kind api --brief q.md      ask a free API instead
 `
 
 func printUsage(w io.Writer) {
 	fmt.Fprint(w, overview)
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Usage: muster [--json] [--config-dir DIR] [--state-dir DIR] COMMAND [args]")
+	fmt.Fprintln(w, "Usage: emuster [--json] [--config-dir DIR] [--state-dir DIR] COMMAND [args]")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Commands:")
 	tw := newTable(w)
@@ -37,15 +37,15 @@ func printUsage(w io.Writer) {
 	}
 	_ = tw.Flush()
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, `Run "muster help COMMAND" (or "muster COMMAND --help") for a command's flags.`)
-	fmt.Fprintln(w, "Docs: README.md and docs/ in the muster repository.")
+	fmt.Fprintln(w, `Run "emuster help COMMAND" (or "emuster COMMAND --help") for a command's flags.`)
+	fmt.Fprintln(w, "Docs: README.md and docs/ in the eMuster repository.")
 }
 
 // printCommandHelp prints a command's synopsis, description and flags. The
 // flags come from the command's own flag set: it is run with -h and a
 // helpOut writer, so the list cannot drift from the code.
 func printCommandHelp(w io.Writer, c commandSpec) {
-	fmt.Fprintf(w, "muster %s: %s\n\nUsage: %s\n", c.name, c.summary, c.usage)
+	fmt.Fprintf(w, "emuster %s: %s\n\nUsage: %s\n", c.name, c.summary, c.usage)
 	if c.about != "" {
 		fmt.Fprintf(w, "\n%s\n", c.about)
 	}

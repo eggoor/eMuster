@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/catalog"
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/catalog"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 func run(t *testing.T, args ...string) (int, string, string) {
@@ -46,7 +46,7 @@ func TestVersionJSON(t *testing.T) {
 
 func TestPaths(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
 	code, out, _ := run(t, "--config-dir", filepath.Join(dir, "user"), "--state-dir", filepath.Join(dir, "state"), "paths")
 	if code != 0 {
 		t.Fatalf("exit=%d out=%s", code, out)
@@ -64,7 +64,7 @@ func TestPaths(t *testing.T) {
 
 func TestPathsJSONAfterCommand(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
 	code, out, _ := run(t, "paths", "--json", "--config-dir", filepath.Join(dir, "user"), "--state-dir", filepath.Join(dir, "state"))
 	if code != 0 {
 		t.Fatalf("exit=%d", code)
@@ -86,7 +86,7 @@ func TestPathsJSONAfterCommand(t *testing.T) {
 
 func TestSetupAndList(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
 	configDir := filepath.Join(dir, "user")
 	stateDir := filepath.Join(dir, "state")
 	d := baseDeps(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
@@ -138,7 +138,7 @@ func TestSetupAndList(t *testing.T) {
 
 func TestListJSON(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
 	configDir := filepath.Join(dir, "user")
 	stateDir := filepath.Join(dir, "state")
 	d := baseDeps(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC))
@@ -170,7 +170,7 @@ func TestListJSON(t *testing.T) {
 
 func TestListEmpty(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "empty-host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "empty-host"))
 	code, out, _ := run(t, "--config-dir", filepath.Join(dir, "empty-user"), "--state-dir", filepath.Join(dir, "state"), "list")
 	if code != 0 {
 		t.Fatalf("exit=%d", code)
@@ -226,7 +226,7 @@ func TestHelp(t *testing.T) {
 
 func TestGlobalFlagsBeforeOrAfter(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("MUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
+	t.Setenv("EMUSTER_HOST_CONFIG_DIR", filepath.Join(dir, "host"))
 	configDir := filepath.Join(dir, "user")
 	stateDir := filepath.Join(dir, "state")
 

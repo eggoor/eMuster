@@ -10,13 +10,13 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/state"
-	"github.com/eggoor/muster/internal/worker"
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/state"
+	"github.com/eggoor/eMuster/internal/worker"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 const (

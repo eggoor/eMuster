@@ -1,5 +1,5 @@
 // Package workspace implements isolated working copies of a source directory
-// for a muster job, change detection, diffs, and applying changes back.
+// for an eMuster job, change detection, diffs, and applying changes back.
 package workspace
 
 import (

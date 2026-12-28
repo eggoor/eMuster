@@ -1,26 +1,26 @@
 #!/bin/sh
-# Bootstrap installer for muster on macOS, Linux and FreeBSD.
+# Bootstrap installer for eMuster on macOS, Linux and FreeBSD.
 set -eu
 
-DEFAULT_DOWNLOAD_BASE="https://github.com/eggoor/muster/releases/latest/download"
+DEFAULT_DOWNLOAD_BASE="https://github.com/eggoor/eMuster/releases/latest/download"
 
 usage() {
 	cat <<'EOF'
 Usage: install.sh [options]
 
-Download, verify and install the muster binary to ~/.local/bin/muster.
+Download, verify and install the emuster binary to ~/.local/bin/emuster.
 
 Options:
   --from-source DIR        Build from a source checkout in DIR with Go
                            (CGO_ENABLED=0) instead of downloading a release.
-  --no-setup               Do not offer to run "muster setup" after installing.
+  --no-setup               Do not offer to run "emuster setup" after installing.
   --insecure-skip-verify   Skip SHA-256 checksum verification (not recommended).
   -h, --help               Show this help.
 
 Environment:
-  MUSTER_INSTALL_DIR       Installation directory (default: ~/.local/bin)
-  MUSTER_DOWNLOAD_BASE     Release download base URL
-                           (default: https://github.com/eggoor/muster/releases/latest/download)
+  EMUSTER_INSTALL_DIR       Installation directory (default: ~/.local/bin)
+  EMUSTER_DOWNLOAD_BASE     Release download base URL
+                           (default: https://github.com/eggoor/eMuster/releases/latest/download)
 EOF
 }
 
@@ -102,7 +102,7 @@ hash_file() {
 	fi
 }
 
-TMPDIR_DL="$(mktemp -d "${TMPDIR:-/tmp}/muster-install.XXXXXX")"
+TMPDIR_DL="$(mktemp -d "${TMPDIR:-/tmp}/emuster-install.XXXXXX")"
 TMPDIR_DL="$(cd "$TMPDIR_DL" && pwd)"
 
 if [ -n "$from_source" ]; then
@@ -112,11 +112,11 @@ if [ -n "$from_source" ]; then
 	if ! command -v go >/dev/null 2>&1; then
 		die "--from-source requires go on PATH"
 	fi
-	printf 'Building muster from source in %s...\n' "$from_source"
-	if ! (cd "$from_source" || exit 1; CGO_ENABLED=0 go build -o "$TMPDIR_DL/muster" ./cmd/muster); then
+	printf 'Building eMuster from source in %s...\n' "$from_source"
+	if ! (cd "$from_source" || exit 1; CGO_ENABLED=0 go build -o "$TMPDIR_DL/emuster" ./cmd/emuster); then
 		die "go build failed"
 	fi
-	built="$TMPDIR_DL/muster"
+	built="$TMPDIR_DL/emuster"
 else
 	os_name="$(uname -s)"
 	case "$os_name" in
@@ -150,9 +150,9 @@ else
 		;;
 	esac
 
-	base="${MUSTER_DOWNLOAD_BASE:-$DEFAULT_DOWNLOAD_BASE}"
+	base="${EMUSTER_DOWNLOAD_BASE:-$DEFAULT_DOWNLOAD_BASE}"
 	base="${base%/}"
-	asset="muster_${os}_${arch}"
+	asset="emuster_${os}_${arch}"
 	dl_file="$TMPDIR_DL/$asset"
 
 	printf 'Downloading %s/%s...\n' "$base" "$asset"
@@ -184,25 +184,25 @@ else
 	built="$dl_file"
 fi
 
-if [ -n "${MUSTER_INSTALL_DIR:-}" ]; then
-	install_dir="$MUSTER_INSTALL_DIR"
+if [ -n "${EMUSTER_INSTALL_DIR:-}" ]; then
+	install_dir="$EMUSTER_INSTALL_DIR"
 elif [ -n "${HOME:-}" ]; then
 	install_dir="$HOME/.local/bin"
 else
-	die "HOME is not set; set MUSTER_INSTALL_DIR"
+	die "HOME is not set; set EMUSTER_INSTALL_DIR"
 fi
 
 if ! mkdir -p "$install_dir"; then
 	die "cannot create installation directory: $install_dir"
 fi
 
-TMP_INSTALL="$install_dir/.muster.tmp.$$"
+TMP_INSTALL="$install_dir/.emuster.tmp.$$"
 cp "$built" "$TMP_INSTALL"
 chmod 755 "$TMP_INSTALL"
-mv -f "$TMP_INSTALL" "$install_dir/muster"
+mv -f "$TMP_INSTALL" "$install_dir/emuster"
 TMP_INSTALL=""
 
-printf 'Installed muster to %s/muster\n' "$install_dir"
+printf 'Installed eMuster to %s/emuster\n' "$install_dir"
 
 case ":${PATH:-}:" in
 *":$install_dir:"*) ;;
@@ -214,14 +214,14 @@ case ":${PATH:-}:" in
 esac
 
 if [ "$no_setup" -eq 0 ] && [ -t 0 ]; then
-	printf 'Run "muster setup" now? [y/N] '
+	printf 'Run "emuster setup" now? [y/N] '
 	answer=""
 	if read -r answer; then
 		:
 	fi
 	case "$answer" in
 	y | Y | yes | YES | Yes)
-		"$install_dir/muster" setup
+		"$install_dir/emuster" setup
 		;;
 	esac
 fi

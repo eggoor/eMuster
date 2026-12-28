@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 func TestBareCleanKeepsUnfinishedJobs(t *testing.T) {
@@ -106,7 +106,7 @@ func TestBareCleanKeepsUnfinishedJobs(t *testing.T) {
 
 	// Human output names the kept jobs; naming a job still removes it.
 	_, out, _ = runCLI(t, "--config-dir", configDir, "--state-dir", stateDir, "clean")
-	if !strings.Contains(out, "kept ok-changes: 1 change not taken; muster take ok-changes, or muster clean ok-changes") {
+	if !strings.Contains(out, "kept ok-changes: 1 change not taken; emuster take ok-changes, or emuster clean ok-changes") {
 		t.Fatalf("out=%q", out)
 	}
 	if code, out, errOut := runCLI(t, "--config-dir", configDir, "--state-dir", stateDir, "clean", "ok-changes"); code != exitOK {

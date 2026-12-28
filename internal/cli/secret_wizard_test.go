@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 func TestSecretWizard(t *testing.T) {

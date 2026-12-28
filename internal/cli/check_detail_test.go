@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/agent"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/agent"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 func TestDeepCheckSaysWhatPassed(t *testing.T) {
@@ -101,14 +101,14 @@ func TestQuoteReply(t *testing.T) {
 	}
 }
 
-func TestHelpDescribesMuster(t *testing.T) {
+func TestHelpDescribesEMuster(t *testing.T) {
 	withDeps(t, baseDeps(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)))
 	_, bare, _ := runCLI(t)
 	code, help, _ := runCLI(t, "help")
 	if code != exitOK || bare != help {
 		t.Fatalf("bare and help differ (help exit %d):\n%s\n---\n%s", code, bare, help)
 	}
-	for _, want := range []string{"muster hands coding and text tasks", "Typical job:", "muster take JOB", `Run "muster help COMMAND"`} {
+	for _, want := range []string{"eMuster hands coding and text tasks", "Typical job:", "emuster take JOB", `Run "emuster help COMMAND"`} {
 		if !strings.Contains(help, want) {
 			t.Fatalf("help lacks %q:\n%s", want, help)
 		}
@@ -126,7 +126,7 @@ func TestCommandHelpListsFlags(t *testing.T) {
 	if code != exitOK {
 		t.Fatalf("help run exit=%d", code)
 	}
-	for _, want := range []string{"Usage: muster run", "--brief FILE", "--allow-paid", "--repo DIR"} {
+	for _, want := range []string{"Usage: emuster run", "--brief FILE", "--allow-paid", "--repo DIR"} {
 		if !strings.Contains(viaHelp, want) {
 			t.Fatalf("help run lacks %q:\n%s", want, viaHelp)
 		}
@@ -140,7 +140,7 @@ func TestCommandHelpListsFlags(t *testing.T) {
 			t.Fatalf("%v: exit=%d err=%q out=\n%s", args, code, errOut, out)
 		}
 	}
-	if code, out, _ := runCLI(t, "secret", "--help"); code != exitOK || !strings.Contains(out, "muster secret where NAME") {
+	if code, out, _ := runCLI(t, "secret", "--help"); code != exitOK || !strings.Contains(out, "emuster secret where NAME") {
 		t.Fatalf("secret --help: exit=%d out=%q", code, out)
 	}
 }

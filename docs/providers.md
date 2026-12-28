@@ -1,8 +1,8 @@
 # Adding providers
 
-Providers are described in `<user config>/providers.json` (`muster setup` writes a
+Providers are described in `<user config>/providers.json` (`emuster setup` writes a
 built-in catalog there: the known agent CLIs plus free API providers generated from
-awesome-free-ai; `muster paths` shows the location) or in the host
+awesome-free-ai; `emuster paths` shows the location) or in the host
 `<host config>/providers.json`. Both are optional. User entries replace host entries
 with the same `id` completely; `{"id": "x", "remove": true}` in the user file removes
 the host entry.
@@ -17,8 +17,8 @@ A provider file has this shape:
 }
 ```
 
-Unknown JSON fields are reported as warnings. Run `muster list` and `muster check` after
-editing. `muster setup` already writes these agent templates as part of its built-in catalog;
+Unknown JSON fields are reported as warnings. Run `emuster list` and `emuster check` after
+editing. `emuster setup` already writes these agent templates as part of its built-in catalog;
 the templates below match it and can be copied or adapted.
 
 ## Agent CLI providers
@@ -49,7 +49,7 @@ standard input. `requires` defaults to `[command[0]]`. `env` values of the form
 
 Log in with `opencode auth login` or pass an API key via `env`, for example
 `"env": {"OPENROUTER_API_KEY": "secret:openrouter"}` after
-`muster secret set openrouter`.
+`emuster secret set openrouter`.
 
 ### Codex CLI
 
@@ -90,7 +90,7 @@ user's approval (`--allow-paid`).
 }
 ```
 
-Store the key with `muster secret set gemini` if you use `GEMINI_API_KEY`; otherwise
+Store the key with `emuster secret set gemini` if you use `GEMINI_API_KEY`; otherwise
 use Gemini CLI's interactive login. The free tier may use content to improve Google
 products, so `data_policy` is `trains` and automatic selection needs `--allow-training`
 and the user's approval.
@@ -114,7 +114,7 @@ and the user's approval.
 Log in by running `copilot` and then `/login`. It requires an active GitHub Copilot
 subscription and is `paid`, so automatic selection needs the user's approval. It does
 not run on Intel Macs: its darwin-x64 binary, shipped by both npm and Homebrew, crashes at
-start (seen with 1.0.129), so `muster setup` does not offer to install it there.
+start (seen with 1.0.129), so `emuster setup` does not offer to install it there.
 
 ### Google Antigravity CLI
 
@@ -151,26 +151,26 @@ streaming and `/models` for checks). Required fields are `api.base_url` and
 sent. Other fields: `api.max_output_tokens` (default 8192), `api.temperature`, and
 `api.system` (system prompt). Default timeout is 15m.
 
-Store the secret by name, for example `muster secret set openrouter`, then reference
-that name in `api.secret`. `muster secret where openrouter` shows where it is stored
+Store the secret by name, for example `emuster secret set openrouter`, then reference
+that name in `api.secret`. `emuster secret where openrouter` shows where it is stored
 without revealing the value. Secrets are never put in `providers.json`. A provider
-whose secret cannot be found shows `missing secret <name>` in `muster list` and is
-skipped by `muster run`, so unused entries never stop a job.
+whose secret cannot be found shows `missing secret <name>` in `emuster list` and is
+skipped by `emuster run`, so unused entries never stop a job.
 
-`api.model` may be `"auto"` when you do not know a model id: muster lists the
+`api.model` may be `"auto"` when you do not know a model id: eMuster lists the
 provider's models, picks a chat model (a router id such as `openrouter/free` first,
 then ids marked free, never embedding, audio, image or similar models) and remembers
-the pick for 24 hours. The pick is a heuristic; `muster check <id>` shows it, and you
+the pick for 24 hours. The pick is a heuristic; `emuster check <id>` shows it, and you
 can replace `"auto"` with any id from the provider's model list.
 
 ### Letting an API provider change files
 
-API providers do text jobs. They can also do agent jobs, in which muster itself acts as
+API providers do text jobs. They can also do agent jobs, in which eMuster itself acts as
 the agent: it sends the model the brief and the files it asks for, makes its edits in the
 job's copy of the repository and returns its report. Name the provider to try it:
 
 ```sh
-muster run --provider groq --repo . --brief task.md
+emuster run --provider groq --repo . --brief task.md
 ```
 
 To let `--auto` choose it for such jobs, add `code` to its capabilities:
@@ -179,20 +179,20 @@ To let `--auto` choose it for such jobs, add `code` to its capabilities:
 "capabilities": ["text", "review", "code"]
 ```
 
-`muster setup` never does that for you, because the provider then receives files of your
+`emuster setup` never does that for you, because the provider then receives files of your
 repository: check its `data_policy` and terms first. Also:
 
 - Choose a capable model by its id. `auto` takes the first free model by name, whatever it
   is good at, and a router such as `openrouter/free` may answer every request of a job
   with another model.
-- A small job takes 1 to 5 requests, and none takes more than 20. muster waits up to 2
+- A small job takes 1 to 5 requests, and none takes more than 20. eMuster waits up to 2
   minutes for a per-minute quota; at a longer limit the next API provider goes on with the
   job. A quota of a few thousand tokens per minute only carries small jobs.
 - Providers from the built-in catalog have `order` 200 and above, so agent CLIs come first.
   Lower the number to prefer an API provider.
 - Reasoning counts as output. If answers are cut off, raise `api.max_output_tokens`, to
   24000 for example, and lower it if the provider refuses the default of 8192.
-- The model cannot run commands, so run the project's checks before `muster take`.
+- The model cannot run commands, so run the project's checks before `emuster take`.
 
 ### OpenRouter (OpenAI-compatible)
 
@@ -218,7 +218,7 @@ repository: check its `data_policy` and terms first. Also:
 ```
 
 ```sh
-muster secret set openrouter
+emuster secret set openrouter
 ```
 
 ### Google Gemini (OpenAI-compatible endpoint)
@@ -243,7 +243,7 @@ muster secret set openrouter
 ```
 
 ```sh
-muster secret set gemini
+emuster secret set gemini
 ```
 
 Replace the model id with one available to your key. Set `data_policy` accurately
@@ -272,7 +272,7 @@ your billing.
 
 Omit `api.secret`: no `Authorization` header is sent when it is absent, which is
 usually what local servers expect. Adjust `base_url` (for example to the port your
-server listens on) and set `model` to the model id the server exposes; `muster check
+server listens on) and set `model` to the model id the server exposes; `emuster check
 local-llama` verifies that `GET /models` lists it.
 
 ## Common provider fields and secret overrides
@@ -300,13 +300,13 @@ Secret overrides in the top-level `secrets` map control where a named secret is 
 
 Available keys are `env` (read an existing environment variable first),
 `keychain_service` (macOS Keychain), `service` (Linux/BSD `secret-tool`), and `target`
-(Windows Credential Manager). `MUSTER_SECRET_<NAME>` (upper-cased, `.`/`-` to `_`) is
+(Windows Credential Manager). `EMUSTER_SECRET_<NAME>` (upper-cased, `.`/`-` to `_`) is
 always checked before the OS store.
 
 ### Exporting and importing secrets
 
-`muster secret export` and `muster secret import` move stored values in an encrypted
-versioned bundle (`muster-secret-bundle` v1, PBKDF2-HMAC-SHA256 + AES-256-GCM; no
+`emuster secret export` and `emuster secret import` move stored values in an encrypted
+versioned bundle (`emuster-secret-bundle` v1, PBKDF2-HMAC-SHA256 + AES-256-GCM; no
 plaintext mode). The passphrase is read without echo (anything but empty is accepted) or from
 a 0600 file with `--passphrase-file PATH`, never from argv or the environment.
 `export --all` covers every referenced secret (`api.secret`, top-level `secrets` keys

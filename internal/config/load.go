@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/eggoor/muster/internal/paths"
+	"github.com/eggoor/eMuster/internal/paths"
 )
 
 // Load reads the host and user provider catalogs, merges them, applies defaults,

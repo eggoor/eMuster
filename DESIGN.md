@@ -1,10 +1,10 @@
-# muster: design
+# eMuster: design
 
-muster gathers the AI providers available to a user on a host (agent CLIs such as
+eMuster gathers the AI providers available to a user on a host (agent CLIs such as
 OpenCode, Codex, Gemini CLI, Copilot CLI or Antigravity CLI, and plain OpenAI-compatible HTTP APIs)
 into one pool, reports which of them can be used right now, and runs a job on one
 of them. An orchestrating agent (for example a CodeProbe "Enhancer") splits a task
-into subtasks and hands each one to `muster run`.
+into subtasks and hands each one to `emuster run`.
 
 Nothing host-specific lives in a project repository: the provider catalog,
 secrets and rate-limit state belong to the host and the user.
@@ -23,7 +23,7 @@ secrets and rate-limit state belong to the host and the user.
 ## Repository layout
 
 ```
-cmd/muster/main.go          entry point: os.Exit(cli.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+cmd/emuster/main.go          entry point: os.Exit(cli.Main(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 internal/version            Version string (set with -ldflags at release time, "dev" otherwise)
 internal/paths              host/user/state directories per OS
 internal/config             provider catalog types, loading, merging, validation
@@ -44,22 +44,28 @@ scripts/install.sh          POSIX sh bootstrap (download, verify, install binary
 scripts/install.ps1         Windows PowerShell 5.1 bootstrap
 scripts/test.sh             gofmt, go vet, go test, cross-build smoke
 docs/                       user documentation, docs/orchestrators.md for agents
-examples/thrifty-mode.md    standing instructions that make an expensive agent delegate via muster
+examples/thrifty-mode.md    standing instructions that make an expensive agent delegate via emuster
 ```
 
 ## Directories (internal/paths)
 
 | | Unix-like (incl. macOS) | Windows |
 |---|---|---|
-| host config | `/etc/muster` | `%ProgramData%\muster` |
-| user config | `$MUSTER_CONFIG_DIR`, else `$XDG_CONFIG_HOME/muster`, else `~/.config/muster` | `$MUSTER_CONFIG_DIR`, else `%APPDATA%\muster` |
-| state | `$MUSTER_STATE_DIR`, else `$XDG_STATE_HOME/muster`, else `~/.local/state/muster` | `$MUSTER_STATE_DIR`, else `%LOCALAPPDATA%\muster\state` |
+| host config | `/etc/emuster` | `%ProgramData%\emuster` |
+| user config | `$EMUSTER_CONFIG_DIR`, else `$XDG_CONFIG_HOME/emuster`, else `~/.config/emuster` | `$EMUSTER_CONFIG_DIR`, else `%APPDATA%\emuster` |
+| state | `$EMUSTER_STATE_DIR`, else `$XDG_STATE_HOME/emuster`, else `~/.local/state/emuster` | `$EMUSTER_STATE_DIR`, else `%LOCALAPPDATA%\emuster\state` |
 
-`MUSTER_HOST_CONFIG_DIR` overrides the host directory (used by tests).
-API: `paths.Resolve(env func(string) string, goos string, home string) (Dirs, error)`
-with `Dirs{HostConfig, UserConfig, State string}`; `paths.Default()` uses the real
-environment. Pure function, fully unit-tested for both OS families (use
-`filepath`-independent joining for the Windows case so tests pass on any host).
+`EMUSTER_HOST_CONFIG_DIR` overrides the host directory (used by tests).
+
+The program used to be called muster. Each variable falls back to its `MUSTER_` version,
+and each default directory to the one named `muster` when only that one exists. Nothing is
+moved or renamed.
+
+API: `paths.Resolve(env func(string) string, goos string, home string, exists
+func(string) bool) (Dirs, error)` with `Dirs{HostConfig, UserConfig, State string}`;
+`paths.Default()` uses the real environment and file system. `Resolve` touches neither
+itself and is fully unit-tested for both OS families (use `filepath`-independent joining
+for the Windows case so tests pass on any host).
 
 ## Provider catalog (internal/config)
 
@@ -155,7 +161,7 @@ API: `config.Load(dirs paths.Dirs) (Catalog, []Problem, error)`, `Catalog{Provid
 not an error; an unreadable or invalid one is (with the file path in the message).
 `config.Save(path string, f File) error` writes with 0600 permissions, atomically
 (temp file + rename), for setup. `config.Example() File` returns the API providers
-embedded from `internal/config/example_providers.json`, used by `muster setup`.
+embedded from `internal/config/example_providers.json`, used by `emuster setup`.
 `config.SaveBytes` writes already encoded bytes the same way (setup's merge).
 
 ### Built-in catalog (internal/config/genexample)
@@ -255,20 +261,25 @@ A secret is referenced by name (`[a-z0-9._-]+`).
 (`Where` names the source, e.g. "macOS Keychain service openrouter", never the value;
 `ErrNotFound` when absent). `secret.New(spec map[string]config.SecretSpec, userConfigDir
 string, env func(string) string) Store` builds the default chain:
-1. `secrets.<name>.env` if set, then `MUSTER_SECRET_<NAME>` (upper-cased, `.`/`-` -> `_`).
+1. `secrets.<name>.env` if set, then `EMUSTER_SECRET_<NAME>` (upper-cased, `.`/`-` -> `_`).
 2. The OS store:
    - macOS: `security find-generic-password -s <service> -a <user> -w`, service =
      `keychain_service` or `<name>`.
    - Linux/BSD: `secret-tool lookup service <service> account <user>` when `secret-tool`
-     is on PATH (service = `service` or `muster:<name>`).
+     is on PATH (service = `service` or `emuster:<name>`).
    - Windows: Credential Manager generic credential with target `target` or
-     `muster:<name>`, read with `CredReadW` (advapi32.dll via `syscall`, no cgo).
+     `emuster:<name>`, read with `CredReadW` (advapi32.dll via `syscall`, no cgo).
 3. A file `<user config>/secrets/<name>` (trailing newline trimmed). On Unix it is
    refused with a clear error unless its permissions are 0600 or stricter.
+
+After each default name, reading also tries the one from when the program was called
+muster: `MUSTER_SECRET_<NAME>` and the store entry `muster:<name>`. `Set` always uses the
+current name.
+
 `Set`: macOS runs `security add-generic-password -U -s <service> -a <user> -w` with
 `-w` as the last argument so that `security` prompts for the value itself (the
 value never passes through argv); Linux with secret-tool runs `secret-tool store
---label=muster:<name> service <service> account <user>` and writes the value to its
+--label=emuster:<name> service <service> account <user>` and writes the value to its
 stdin; Windows uses `CredWriteW`; otherwise the file (0600). Values never appear in
 argv, logs, errors or output. `secret.ReadHidden(in *os.File, out io.Writer, prompt
 string) ([]byte, error)` reads without echo (Unix: `stty -echo` when stdin is a
@@ -276,8 +287,8 @@ terminal; Windows: `SetConsoleMode`).
 
 ### Secret export/import
 
-`muster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]`
-and `muster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run] [--overwrite] [--passphrase-file PATH]`
+`emuster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]`
+and `emuster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run] [--overwrite] [--passphrase-file PATH]`
 (`--overwrite` is only valid with `--file`; `--from-env`/`--dotenv` keep their existing
 behaviour). Export picks the named secrets or with `--all` every known secret
 (`api.secret`, top-level `secrets` keys, agent `env` values of the form
@@ -285,13 +296,14 @@ behaviour). Export picks the named secrets or with `--all` every known secret
 reports each source via `Where`, never values. Explicit missing names fail; `--all`
 reports missing names and exports the rest. There is no plaintext export mode.
 
-The bundle is a versioned JSON envelope, kind `muster-secret-bundle`, version 1: a
+The bundle is a versioned JSON envelope, kind `emuster-secret-bundle`, version 1: a
 PBKDF2-HMAC-SHA256 key (600000 iterations, random 16-byte salt, 32 bytes) encrypts
 the payload with AES-256-GCM (random 12-byte nonce); envelope metadata is
 authenticated as AAD. The payload is schema-1 entries sorted by name with base64
 values; the envelope carries no plaintext metadata (no names, host or time). Limits:
 16 MiB file, 8 MiB plaintext, 4096 entries, 1 MiB per value, 100000..5000000
-iterations. A wrong passphrase and tampering give the same generic error.
+iterations. A wrong passphrase and tampering give the same generic error. Bundles of the
+kind `muster-secret-bundle`, from when the program was called muster, can still be read.
 
 The passphrase is read without echo (confirmed on export; anything but empty is accepted) and
 never passed in argv or the environment. Non-interactive use requires
@@ -313,7 +325,7 @@ remains sensitive encrypted data.
 
 Port of CodeProbe's `internal/inference` (OpenAI-compatible `/chat/completions` with
 SSE streaming, usage, finish reason, HTTP error parsing, `/models` listing), trimmed
-to what muster needs: `(*Client).Chat(ctx, Request) (Response, error)` and
+to what eMuster needs: `(*Client).Chat(ctx, Request) (Response, error)` and
 `(*Client).Models(ctx) ([]string, error)`, `api.New(baseURL, key string, httpClient
 *http.Client, userAgent string) *Client`. `Request{Model, System, Prompt string;
 Messages []Message; MaxTokens int; Temperature *float64}`; `Messages`, a conversation of
@@ -323,7 +335,7 @@ Messages []Message; MaxTokens int; Temperature *float64}`; `Messages`, a convers
 failures return `*HTTPError{Status int; Header http.Header; Body []byte}` so
 internal/limits can classify them. An error that a provider sends inside its answer, after
 HTTP 200, is an HTTPError too: its status is the code in it if that is 401, 402, 403, 413
-or 429, otherwise 200. A `User-Agent: muster/<version>` header is always sent (some
+or 429, otherwise 200. A `User-Agent: emuster/<version>` header is always sent (some
 gateways block default client agents). Error bodies are kept up to 64 KiB, with the API
 key redacted; successful bodies are read up to 64 MiB (room for SSE framing of well over
 100,000 output tokens), and a larger one fails with an error instead of filling memory.
@@ -382,7 +394,7 @@ Duration time.Duration; Outcome limits.Outcome; TimedOut bool}`.
 
 ## Built-in worker (internal/worker)
 
-Lets a chat model behind an API provider do an agent job; muster itself is the agent.
+Lets a chat model behind an API provider do an agent job; eMuster itself is the agent.
 The model answers with actions written as text, the worker carries them out in `work/`
 and sends back the results, until the model reports that it is done. Text is used rather
 than native tool calls because it works with every OpenAI-compatible provider and because
@@ -401,7 +413,7 @@ one reply can carry many actions: free quotas are counted in requests.
   gets too long), and the content of `AGENTS.md` and of the files the brief names by
   path, up to 64 KiB, which saves the request to ask for them.
 - Every file access goes through an `os.Root`, so neither a path nor a symlink leads out
-  of `work/`. `.git` and folders whose changes muster ignores are refused. Only UTF-8
+  of `work/`. `.git` and folders whose changes eMuster ignores are refused. Only UTF-8
   text up to 4 MiB; line endings and file modes are kept. No action runs a command.
 - The old lines of an edit must occur exactly once. White space at line ends and an
   indentation that is wrong by the same amount on all lines are forgiven. An edit is
@@ -459,19 +471,19 @@ Global flags (before or after the command): `--json`, `--config-dir`,
 `--state-dir`. Exit codes: 0 ok, 2 usage, 3 no provider available, 4 all
 candidates limited, 5 provider failed, 6 conflict on take, 1 other.
 
-- `muster version`, `muster help [command]`. `muster help` (and a bare `muster`, which
-  exits 2) prints a short description of muster, a getting-started and typical-job
-  example, and the commands in workflow order. `muster help COMMAND`,
-  `muster COMMAND --help` and `-h` print the command's synopsis, description and its
+- `emuster version`, `emuster help [command]`. `emuster help` (and a bare `emuster`, which
+  exits 2) prints a short description of eMuster, a getting-started and typical-job
+  example, and the commands in workflow order. `emuster help COMMAND`,
+  `emuster COMMAND --help` and `-h` print the command's synopsis, description and its
   own flags; the flag list comes from running the command's flag set with `-h`
   (`internal/cli/help.go`), so it always matches the code.
-- `muster paths` — the resolved directories.
-- `muster list [--all]` — providers with kind, capabilities, cost, data policy,
+- `emuster paths` — the resolved directories.
+- `emuster list [--all]` — providers with kind, capabilities, cost, data policy,
   availability (`available`, `disabled until <t>: <reason>`, `missing <exe>`),
   sorted like the dispatcher: `order`, then higher `strength`, then id (the
   success-rate tie-break is left out so the listing stays stable). API providers whose
   secret cannot be resolved show `missing secret <name>`.
-- `muster check [--deep] [--verbose] [ids...]` — human output: a passing provider is
+- `emuster check [--deep] [--verbose] [ids...]` — human output: a passing provider is
   one short line, `ready to serve` when a deep check really ran it (`checkItem.Tested`)
   or `set up, not tested (--deep tests it)`; `--verbose` adds the details below. Other
   results print verdict and details. JSON keeps `result` `ok` plus `detail` and
@@ -488,10 +500,10 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   <time>: "<first 40 characters of the reply>"`; api: secret present, `GET /models` lists the model; `--deep`
   sends a one-line chat request. Updates state on limit/login outcomes. Exit 1 if
   any result is not `ok`; `missing-secret` counts only when the provider was named,
-  so a plain `muster check` passes with unconfigured API providers. Model ids
+  so a plain `emuster check` passes with unconfigured API providers. Model ids
   match with or without a `models/` prefix (Gemini's endpoint reports
   `models/<id>`).
-- `muster run (--provider id[,id...] | --auto) --brief FILE [--repo DIR] [--kind
+- `emuster run (--provider id[,id...] | --auto) --brief FILE [--repo DIR] [--kind
   agent|api] [--cap code,...] [--allow-paid] [--allow-training] [--job NAME]
   [--timeout D]` — agent jobs need `--repo`; API jobs write the answer to
   `<job>/response.md` and print it, and so does an agent job done by an API provider
@@ -505,37 +517,37 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   limited, `skipped` lists each attempt with its limit or login reason. An agent
   job that succeeds but leaves the workspace unchanged has status `no_change` (reason
   `agent finished without changing the workspace`, exit 0, no fallback).
-- `muster jobs`, `muster show JOB`, `muster diff JOB`, `muster take JOB [--force]`,
-  `muster clean [JOB | --older-than D]`. `clean JOB` removes that job;
+- `emuster jobs`, `emuster show JOB`, `emuster diff JOB`, `emuster take JOB [--force]`,
+  `emuster clean [JOB | --older-than D]`. `clean JOB` removes that job;
   `--older-than D` removes every job older than D. Both refuse a job whose job.json
   says running and is younger than 24 h. A bare `clean` removes only finished jobs:
   taken, API jobs, agent jobs without a workspace or without changes, and running
   jobs older than 24 h. It keeps, and lists under `kept` with a reason, running jobs,
   agent jobs whose changes are not taken, and jobs whose job.json cannot be read.
-- `muster secret set [--no-check] NAME` stores a key and, by default, verifies it with
-  `GET /models`; `muster secret where NAME` reports where a key was found, never its
-  value. `muster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]` walks through
+- `emuster secret set [--no-check] NAME` stores a key and, by default, verifies it with
+  `GET /models`; `emuster secret where NAME` reports where a key was found, never its
+  value. `emuster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]` walks through
   missing API keys with free providers first, optionally filters by catalog tier or IDs,
   opens each configured `keys_url` on request, stores the pasted key, and verifies it.
   Providers declined with `d` are excluded in later runs
   using `secret-wizard-disabled.json` in the state directory.
-  `muster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]`
-  and `muster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run]
+  `emuster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]`
+  and `emuster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run]
   [--overwrite] [--passphrase-file PATH]` write and read the encrypted bundle
   described under Secrets (`--overwrite` only with `--file`). They report each
   secret's source or status, never values; export writes no plaintext metadata, and
   import writes nothing until the bundle is fully decrypted and validated.
-- `muster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]` — see Setup.
+- `emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]` — see Setup.
 
 ## Setup (internal/catalog, internal/setup)
 
-`internal/catalog` knows the agent CLIs muster can use: id, executable name,
+`internal/catalog` knows the agent CLIs eMuster can use: id, executable name,
 version command, login command, docs URL, data-policy note, a provider template,
 the `GOOS/GOARCH` platforms where it does not run (with the reason; setup offers no
 install there and prints the reason instead), and install recipes per OS / package manager (`brew`, `winget`, `scoop`, `npm`,
 official installer). Each recipe records its source URL and a `checked` date;
 recipes are data only.
-`muster setup` first loads the host and user config and stops with exit 1, writing
+`emuster setup` first loads the host and user config and stops with exit 1, writing
 nothing, if either cannot be read or parsed (it would otherwise rewrite the user file
 without the parts it could not read). Then it writes the built-in catalog,
 `builtinCatalog()` = the agent templates of `catalog.All()` followed by
@@ -570,26 +582,26 @@ Then it:
 4. For each CLI installed in this run that runs, offers to start its login command
    interactively; never enters credentials. CLIs that were already installed are
    assumed to be logged in and are not asked about.
-5. Runs a non-deep `muster check` on the agent providers it added to the config.
+5. Runs a non-deep `emuster check` on the agent providers it added to the config.
 6. Records what it installed in `<state>/installed.json` for later removal.
 
 ## Bootstrap scripts
 
 `scripts/install.sh` (POSIX sh) and `scripts/install.ps1` (PowerShell 5.1) detect
-OS and CPU, download `muster_<os>_<arch>[.exe]` and `SHA256SUMS` from the GitHub
-release (or from `MUSTER_DOWNLOAD_BASE`), verify the checksum (`sha256sum`,
+OS and CPU, download `emuster_<os>_<arch>[.exe]` and `SHA256SUMS` from the GitHub
+release (or from `EMUSTER_DOWNLOAD_BASE`), verify the checksum (`sha256sum`,
 `shasum -a 256`, `sha256` or `Get-FileHash`), install to `~/.local/bin` or
-`%LOCALAPPDATA%\Programs\muster`, print a PATH hint, and offer to run `muster setup`.
+`%LOCALAPPDATA%\Programs\emuster`, print a PATH hint, and offer to run `emuster setup`.
 With `--from-source DIR` and `go` on PATH they build instead.
 
 ## Orchestrator protocol (docs/orchestrators.md)
 
-1. `muster list --json` to see who is available.
+1. `emuster list --json` to see who is available.
 2. Write a self-contained brief per subtask (role, files allowed, checks to run,
    "do not commit").
-3. `muster run --auto --kind agent --cap code --repo . --brief b.md --json`
+3. `emuster run --auto --kind agent --cap code --repo . --brief b.md --json`
    (parallel jobs only on disjoint files). Agent CLIs do these jobs, and API providers
    that list `code`.
-4. Review `muster diff JOB`; run the project's checks in the job workspace.
-5. `muster take JOB`; on rejection send a correction brief as a new job.
+4. Review `emuster diff JOB`; run the project's checks in the job workspace.
+5. `emuster take JOB`; on rejection send a correction brief as a new job.
 Paid providers and providers whose `data_policy` is `trains` need the user's approval.

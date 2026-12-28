@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/paths"
+	"github.com/eggoor/eMuster/internal/paths"
 )
 
 func TestExampleValidatesWithoutErrors(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/catalog"
+	"github.com/eggoor/eMuster/internal/catalog"
 )
 
 // Env provides injectable dependencies for setup operations.
@@ -185,7 +185,7 @@ func dirWritable(dir string) bool {
 		}
 		dir = parent
 	}
-	f, err := os.CreateTemp(dir, ".muster-write-check-*")
+	f, err := os.CreateTemp(dir, ".emuster-write-check-*")
 	if err != nil {
 		return false
 	}

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 func TestCheckCollapsesMissingSecrets(t *testing.T) {
@@ -63,7 +63,7 @@ func TestCheckCollapsesMissingSecrets(t *testing.T) {
 			wantCode: exitOK,
 			wantOut: []string{
 				"ag",
-				`2 missing-secret provider(s) (run "muster secret missing" or "muster check --all")`,
+				`2 missing-secret provider(s) (run "emuster secret missing" or "emuster check --all")`,
 			},
 			wantNotOut: []string{"p-url", "p-nourl"},
 		},
@@ -72,8 +72,8 @@ func TestCheckCollapsesMissingSecrets(t *testing.T) {
 			args:     append(append([]string{}, base...), "check", "--all"),
 			wantCode: exitOK,
 			wantOut: []string{
-				`secret "p-url" not set; run: muster secret set p-url (https://example.invalid/keys)`,
-				`secret "p-nourl" not set; run: muster secret set p-nourl`,
+				`secret "p-url" not set; run: emuster secret set p-url (https://example.invalid/keys)`,
+				`secret "p-nourl" not set; run: emuster secret set p-nourl`,
 			},
 			wantNotOut: []string{"missing-secret provider(s)"},
 		},
@@ -84,7 +84,7 @@ func TestCheckCollapsesMissingSecrets(t *testing.T) {
 			wantOut: []string{
 				"p-url",
 				"missing-secret",
-				`secret "p-url" not set; run: muster secret set p-url (https://example.invalid/keys)`,
+				`secret "p-url" not set; run: emuster secret set p-url (https://example.invalid/keys)`,
 			},
 			wantNotOut: []string{"p-nourl", "missing-secret provider(s)"},
 		},
@@ -124,10 +124,10 @@ func TestCheckCollapsesMissingSecrets(t *testing.T) {
 				for _, it := range items {
 					byID[it.ID] = it
 				}
-				if got := byID["p-url"].Detail; got != `secret "p-url" not set; run: muster secret set p-url (https://example.invalid/keys)` {
+				if got := byID["p-url"].Detail; got != `secret "p-url" not set; run: emuster secret set p-url (https://example.invalid/keys)` {
 					t.Fatalf("p-url detail=%q", got)
 				}
-				if got := byID["p-nourl"].Detail; got != `secret "p-nourl" not set; run: muster secret set p-nourl` {
+				if got := byID["p-nourl"].Detail; got != `secret "p-nourl" not set; run: emuster secret set p-nourl` {
 					t.Fatalf("p-nourl detail=%q", got)
 				}
 			}
@@ -197,7 +197,7 @@ func TestSecretMissing(t *testing.T) {
 				"https://example.invalid/paid",
 				"env=FREE1_KEY",
 				"https://example.invalid/free1",
-				"muster secret set sfree2",
+				"emuster secret set sfree2",
 			},
 		},
 		{
@@ -302,9 +302,9 @@ func TestSecretImport(t *testing.T) {
 		"",
 		"# comment line",
 		`export TEST_ALPHA_ALIAS="alpha-from-dotenv=1"`,
-		`MUSTER_SECRET_BETA_ONE='beta-from-dotenv'`,
+		`EMUSTER_SECRET_BETA_ONE='beta-from-dotenv'`,
 		`TEST_GAMMA_ALIAS=gamma-alias-wins`,
-		`MUSTER_SECRET_GAMMA=gamma-fallback-ignored`,
+		`EMUSTER_SECRET_GAMMA=gamma-fallback-ignored`,
 		`EMPTY_ONE=`,
 		`EMPTY_QUOTED=""`,
 		`UNRELATED=unrelated-val`,
@@ -358,11 +358,11 @@ func TestSecretImport(t *testing.T) {
 		{
 			name:     "from-env dry-run does not store",
 			args:     append(append([]string{}, base...), "--json", "secret", "import", "--from-env", "--dry-run"),
-			env:      map[string]string{"TEST_ALPHA_ALIAS": "alpha-from-env", "MUSTER_SECRET_BETA_ONE": "beta-from-env"},
+			env:      map[string]string{"TEST_ALPHA_ALIAS": "alpha-from-env", "EMUSTER_SECRET_BETA_ONE": "beta-from-env"},
 			wantCode: exitOK,
 			wantItems: []secretImportItem{
 				{Name: "alpha", Source: "env TEST_ALPHA_ALIAS", Status: "would-import"},
-				{Name: "beta-one", Source: "env MUSTER_SECRET_BETA_ONE", Status: "would-import"},
+				{Name: "beta-one", Source: "env EMUSTER_SECRET_BETA_ONE", Status: "would-import"},
 			},
 			wantStored: map[string]string{},
 		},
@@ -370,15 +370,15 @@ func TestSecretImport(t *testing.T) {
 			name: "from-env prefers configured alias and stores",
 			args: append(append([]string{}, base...), "--json", "secret", "import", "--from-env"),
 			env: map[string]string{
-				"TEST_ALPHA_ALIAS":       "alpha-from-env",
-				"MUSTER_SECRET_BETA_ONE": "beta-from-env",
-				"TEST_GAMMA_ALIAS":       "gamma-env-alias",
-				"MUSTER_SECRET_GAMMA":    "gamma-env-fallback",
+				"TEST_ALPHA_ALIAS":        "alpha-from-env",
+				"EMUSTER_SECRET_BETA_ONE": "beta-from-env",
+				"TEST_GAMMA_ALIAS":        "gamma-env-alias",
+				"EMUSTER_SECRET_GAMMA":    "gamma-env-fallback",
 			},
 			wantCode: exitOK,
 			wantItems: []secretImportItem{
 				{Name: "alpha", Source: "env TEST_ALPHA_ALIAS", Status: "imported"},
-				{Name: "beta-one", Source: "env MUSTER_SECRET_BETA_ONE", Status: "imported"},
+				{Name: "beta-one", Source: "env EMUSTER_SECRET_BETA_ONE", Status: "imported"},
 				{Name: "gamma", Source: "env TEST_GAMMA_ALIAS", Status: "imported"},
 			},
 			wantStored: map[string]string{
@@ -393,7 +393,7 @@ func TestSecretImport(t *testing.T) {
 			wantCode: exitOK,
 			wantItems: []secretImportItem{
 				{Name: "alpha", Source: "dotenv TEST_ALPHA_ALIAS", Status: "would-import"},
-				{Name: "beta-one", Source: "dotenv MUSTER_SECRET_BETA_ONE", Status: "would-import"},
+				{Name: "beta-one", Source: "dotenv EMUSTER_SECRET_BETA_ONE", Status: "would-import"},
 				{Name: "gamma", Source: "dotenv TEST_GAMMA_ALIAS", Status: "would-import"},
 			},
 			wantStored: map[string]string{},
@@ -404,7 +404,7 @@ func TestSecretImport(t *testing.T) {
 			wantCode: exitOK,
 			wantOut: []string{
 				"alpha", "dotenv TEST_ALPHA_ALIAS", "imported",
-				"beta-one", "dotenv MUSTER_SECRET_BETA_ONE",
+				"beta-one", "dotenv EMUSTER_SECRET_BETA_ONE",
 				"gamma", "dotenv TEST_GAMMA_ALIAS",
 			},
 			wantStored: map[string]string{
@@ -444,7 +444,7 @@ func TestSecretImport(t *testing.T) {
 			}
 			withDeps(t, d)
 
-			for _, k := range []string{"TEST_ALPHA_ALIAS", "MUSTER_SECRET_BETA_ONE", "TEST_GAMMA_ALIAS", "MUSTER_SECRET_GAMMA"} {
+			for _, k := range []string{"TEST_ALPHA_ALIAS", "EMUSTER_SECRET_BETA_ONE", "TEST_GAMMA_ALIAS", "EMUSTER_SECRET_GAMMA"} {
 				t.Setenv(k, "")
 			}
 			for k, v := range tc.env {
@@ -770,5 +770,36 @@ func TestMergeSecrets(t *testing.T) {
 				tc.check(t, out)
 			}
 		})
+	}
+}
+
+// Variables from when the program was called muster are still imported.
+func TestSecretImportOldVariable(t *testing.T) {
+	root := t.TempDir()
+	configDir := filepath.Join(root, "config")
+	writeProviders(t, configDir, config.File{
+		Schema:  1,
+		Secrets: map[string]config.SecretSpec{"both": {}, "old-only": {}},
+	})
+	dotenv := filepath.Join(root, ".env")
+	content := "MUSTER_SECRET_BOTH=old\nEMUSTER_SECRET_BOTH=new\nMUSTER_SECRET_OLD_ONLY=old\n"
+	if err := os.WriteFile(dotenv, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runCLI(t, "--config-dir", configDir, "--state-dir", filepath.Join(root, "state"),
+		"--json", "secret", "import", "--dotenv", dotenv, "--dry-run")
+	if code != exitOK {
+		t.Fatalf("code = %d, stderr = %s", code, errOut)
+	}
+	var got []secretImportItem
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []secretImportItem{
+		{Name: "both", Source: "dotenv EMUSTER_SECRET_BOTH", Status: "would-import"},
+		{Name: "old-only", Source: "dotenv MUSTER_SECRET_OLD_ONLY", Status: "would-import"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }

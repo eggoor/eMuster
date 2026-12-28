@@ -1,6 +1,6 @@
 # Third-party notices
 
-`internal/config/example_providers.json` (the API providers `muster setup` writes) is
+`internal/config/example_providers.json` (the API providers `emuster setup` writes) is
 generated from the data of [awesome-free-ai](https://github.com/KhairallahA/awesome-free-ai)
 by `internal/config/genexample`; provider descriptions are taken from that data. It is
 used under the following license:

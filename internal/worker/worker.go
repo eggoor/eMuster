@@ -1,4 +1,4 @@
-// Package worker is muster's built-in agent: it lets a chat model behind an
+// Package worker is eMuster's built-in agent: it lets a chat model behind an
 // OpenAI-compatible API do an agent job. The model answers with actions in
 // plain text (read, search, edit, ...), the worker carries them out on the
 // job's copy of the repository and sends back the results, until the model
@@ -16,9 +16,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 const (

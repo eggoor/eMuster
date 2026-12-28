@@ -20,7 +20,8 @@ import (
 )
 
 const (
-	Format            = "muster-secret-bundle"
+	Format            = "emuster-secret-bundle"
+	legacyFormat      = "muster-secret-bundle" // written when the program was called muster
 	Version           = 1
 	DefaultIterations = 600000
 	MinIterations     = 100000
@@ -46,7 +47,7 @@ const (
 	nonceSize     = 12
 	keySize       = 32
 	gcmTagSize    = 16
-	aadDomain     = "muster-secret-bundle-aad-v1"
+	aadSuffix     = "-aad-v1" // follows the format name
 	maxEncodedLen = (MaxValueBytes + 2) / 3 * 4
 )
 
@@ -122,7 +123,7 @@ func Decrypt(passphrase, data []byte) ([]Entry, error) {
 	if err := decodeStrictJSON(data, &env); err != nil {
 		return nil, ErrInvalid
 	}
-	if env.Format != Format || env.Version != Version || env.KDF.Name != kdfName || env.Cipher.Name != cipherName {
+	if (env.Format != Format && env.Format != legacyFormat) || env.Version != Version || env.KDF.Name != kdfName || env.Cipher.Name != cipherName {
 		return nil, ErrUnsupported
 	}
 	if env.KDF.Iterations < MinIterations || env.KDF.Iterations > MaxIterations {
@@ -348,7 +349,7 @@ func decodeBase64(s string) ([]byte, error) {
 
 func additionalData(format string, version int, kdf string, iterations int, salt []byte, cipherAlg string, nonce []byte) []byte {
 	aad := make([]byte, 0, 256)
-	aad = appendAADField(aad, aadDomain)
+	aad = appendAADField(aad, format+aadSuffix)
 	aad = appendAADField(aad, format)
 	aad = appendAADField(aad, strconv.Itoa(version))
 	aad = appendAADField(aad, kdf)

@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/agent"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/agent"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 // fakeModel is an API provider that gives its answers in turn, then repeats the
@@ -126,7 +126,7 @@ func newWorkerBench(t *testing.T, providers ...config.Provider) *workerBench {
 	return b
 }
 
-func (b *workerBench) muster(t *testing.T, args ...string) (int, string) {
+func (b *workerBench) emuster(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	code, out, errOut := runCLI(t, append(slices.Clone(b.dirs), args...)...)
 	b.stderr = errOut
@@ -136,7 +136,7 @@ func (b *workerBench) muster(t *testing.T, args ...string) (int, string) {
 // run starts an agent job and returns its exit code and result.
 func (b *workerBench) run(t *testing.T, args ...string) (int, runJSONResult) {
 	t.Helper()
-	code, out := b.muster(t, append([]string{"run", "--repo", b.repo, "--brief", b.brief}, args...)...)
+	code, out := b.emuster(t, append([]string{"run", "--repo", b.repo, "--brief", b.brief}, args...)...)
 	var res runJSONResult
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatalf("%v in %q (%s)", err, out, b.stderr)
@@ -174,7 +174,7 @@ func TestWorkerJobEndToEnd(t *testing.T) {
 	if got, _ := os.ReadFile(hello); string(got) != "hello\n" {
 		t.Fatalf("hello.txt before take = %q", got)
 	}
-	if code, out := b.muster(t, "take", res.JobID); code != exitOK {
+	if code, out := b.emuster(t, "take", res.JobID); code != exitOK {
 		t.Fatalf("take: exit %d, %s", code, out)
 	}
 	if got, _ := os.ReadFile(hello); string(got) != "bye\n" {
@@ -313,7 +313,7 @@ func TestWorkerNeedsCodeOrAName(t *testing.T) {
 func TestCutOffAnswerIsPartial(t *testing.T) {
 	m := newFakeModel(t, answer("The first half of", "length"))
 	b := newWorkerBench(t, m.provider("api", 1, "text"))
-	code, out := b.muster(t, "run", "--auto", "--kind", "api", "--brief", b.brief)
+	code, out := b.emuster(t, "run", "--auto", "--kind", "api", "--brief", b.brief)
 	var res runJSONResult
 	if err := json.Unmarshal([]byte(out), &res); err != nil {
 		t.Fatal(err)

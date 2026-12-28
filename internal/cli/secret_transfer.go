@@ -11,15 +11,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/paths"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/secret/bundle"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/paths"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/secret/bundle"
 )
 
-const secretExportUsage = "usage: muster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]"
+const secretExportUsage = "usage: emuster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]"
 
-const secretImportUsage = "usage: muster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run] [--overwrite] [--passphrase-file PATH]"
+const secretImportUsage = "usage: emuster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run] [--overwrite] [--passphrase-file PATH]"
 
 func zeroBytes(b []byte) {
 	for i := range b {
@@ -271,7 +271,7 @@ func writeSecretExportFile(path string, data []byte, force bool) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("create directory: %w", err)
 	}
-	f, err := os.CreateTemp(dir, ".muster-export-*")
+	f, err := os.CreateTemp(dir, ".emuster-export-*")
 	if err != nil {
 		return fmt.Errorf("create temporary file: %w", err)
 	}

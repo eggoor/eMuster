@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 // model answers with the given replies in turn and keeps what it was sent.

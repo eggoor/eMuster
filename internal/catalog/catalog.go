@@ -1,6 +1,6 @@
 package catalog
 
-import "github.com/eggoor/muster/internal/config"
+import "github.com/eggoor/eMuster/internal/config"
 
 // Prereq describes an executable that must be present (optionally at a minimum version).
 type Prereq struct {
@@ -231,7 +231,7 @@ var entries = []CLI{
 		DocsURL:     "https://www.antigravity.google/docs/cli-overview",
 		DataPolicyNote: "For individual accounts, free and paid, Google uses prompts, code context and responses " +
 			"to improve its products and models while Enable Telemetry is on (the default); see https://antigravity.google/terms.",
-		Note: "on Linux and Windows use the official installer from the docs; muster does not run piped install scripts",
+		Note: "on Linux and Windows use the official installer from the docs; eMuster does not run piped install scripts",
 		Recipes: []Recipe{
 			{
 				OS:      []string{"darwin"},

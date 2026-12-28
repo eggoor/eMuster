@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/catalog"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/dispatch"
-	"github.com/eggoor/muster/internal/paths"
-	"github.com/eggoor/muster/internal/state"
-	"github.com/eggoor/muster/internal/version"
+	"github.com/eggoor/eMuster/internal/catalog"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/dispatch"
+	"github.com/eggoor/eMuster/internal/paths"
+	"github.com/eggoor/eMuster/internal/state"
+	"github.com/eggoor/eMuster/internal/version"
 )
 
 func runHelp(args []string, g globalOptions, d deps, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -28,7 +28,7 @@ func runHelp(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitUsage
 	}
 	if fs.NArg() > 1 {
-		fmt.Fprintln(stderr, "usage: muster help [command]")
+		fmt.Fprintln(stderr, "usage: emuster help [command]")
 		return exitUsage
 	}
 	if fs.NArg() == 1 {
@@ -52,7 +52,7 @@ func runVersion(args []string, g globalOptions, d deps, stdin io.Reader, stdout,
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster version")
+		fmt.Fprintln(stderr, "usage: emuster version")
 		return exitUsage
 	}
 	if g.JSON {
@@ -69,7 +69,7 @@ func runPaths(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster paths")
+		fmt.Fprintln(stderr, "usage: emuster paths")
 		return exitUsage
 	}
 	dirs, err := resolveDirs(g)

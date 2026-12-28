@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 const (
@@ -56,8 +56,8 @@ func (s *windowsStore) spec(name string) config.SecretSpec {
 	return s.specs[name]
 }
 
-func (s *windowsStore) target(name string) string {
-	return windowsTarget(s.spec(name), name)
+func (s *windowsStore) targets(name string) []string {
+	return windowsTargets(s.spec(name), name)
 }
 
 func (s *windowsStore) user() string {
@@ -69,8 +69,18 @@ func (s *windowsStore) user() string {
 	return "user"
 }
 
-func (s *windowsStore) get(name string) (string, error) {
-	target := utf16Encode(s.target(name))
+func (s *windowsStore) get(name string) (value, source string, err error) {
+	value, target, err := firstFound(s.targets(name), func(target string) (string, error) {
+		return readCredential(target, name)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return value, "Windows Credential Manager target " + target, nil
+}
+
+func readCredential(targetName, name string) (string, error) {
+	target := utf16Encode(targetName)
 	var pcred *credentialW
 	r1, _, err := procCredReadW.Call(
 		uintptr(unsafe.Pointer(utf16Ptr(target))),
@@ -93,7 +103,7 @@ func (s *windowsStore) get(name string) (string, error) {
 }
 
 func (s *windowsStore) set(name string, value []byte) error {
-	target := utf16Encode(s.target(name))
+	target := utf16Encode(s.targets(name)[0])
 	user := utf16Encode(s.user())
 	var blobPtr *byte
 	if len(value) > 0 {
@@ -115,10 +125,6 @@ func (s *windowsStore) set(name string, value []byte) error {
 		return fmt.Errorf("write windows credential: %w", err)
 	}
 	return nil
-}
-
-func (s *windowsStore) where(name string) string {
-	return "Windows Credential Manager target " + s.target(name)
 }
 
 func credBlobBytes(c *credentialW) []byte {

@@ -1,6 +1,6 @@
 # Instructions for coding agents
 
-This repository is **muster** (see DESIGN.md, which is the specification).
+This repository is **eMuster** (see DESIGN.md, which is the specification).
 
 - Go 1.27, standard library only. Never add third-party modules; `go.mod` has no
   `require` lines. Code must build with `CGO_ENABLED=0` for windows, darwin, linux

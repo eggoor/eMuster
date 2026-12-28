@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/modelpick"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/state"
-	"github.com/eggoor/muster/internal/version"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/modelpick"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/state"
+	"github.com/eggoor/eMuster/internal/version"
 )
 
 type listItem struct {
@@ -42,7 +42,7 @@ func runList(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 	}
 	_ = all
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster list [--all]")
+		fmt.Fprintln(stderr, "usage: emuster list [--all]")
 		return exitUsage
 	}
 	dirs, err := resolveDirs(g)
@@ -211,7 +211,7 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	}
 	_ = tw.Flush()
 	if missingCount > 0 {
-		fmt.Fprintf(stdout, "%d missing-secret provider(s) (run \"muster secret missing\" or \"muster check --all\")\n", missingCount)
+		fmt.Fprintf(stdout, "%d missing-secret provider(s) (run \"emuster secret missing\" or \"emuster check --all\")\n", missingCount)
 	}
 	if anyFail {
 		return exitError
@@ -286,7 +286,7 @@ func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *st
 
 	if deep && explicitlyNamed {
 		// run agent with tiny brief in temp workdir
-		tmp, err := os.MkdirTemp("", "muster-check-*")
+		tmp, err := os.MkdirTemp("", "emuster-check-*")
 		if err != nil {
 			return checkItem{ID: p.ID, Result: "error", Detail: "temp dir: " + err.Error()}
 		}
@@ -334,7 +334,7 @@ func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *stat
 	if p.API.Secret != "" {
 		v, err := sec.Get(p.API.Secret)
 		if err != nil {
-			detail := fmt.Sprintf("secret %q not set; run: muster secret set %s", p.API.Secret, p.API.Secret)
+			detail := fmt.Sprintf("secret %q not set; run: emuster secret set %s", p.API.Secret, p.API.Secret)
 			if p.API.KeysURL != "" {
 				detail += " (" + p.API.KeysURL + ")"
 			}
@@ -347,7 +347,7 @@ func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *stat
 			_ = where // detail below
 		}
 	}
-	client := api.New(p.API.BaseURL, key, d.httpClient, "muster/"+version.Version)
+	client := api.New(p.API.BaseURL, key, d.httpClient, "emuster/"+version.Version)
 	models, err := client.Models(ctx)
 	if err != nil {
 		if he, ok := err.(*api.HTTPError); ok {

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/agent"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/agent"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 func TestRunAgentNoChangeStatus(t *testing.T) {

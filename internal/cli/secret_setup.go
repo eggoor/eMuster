@@ -14,18 +14,18 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/catalog"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/paths"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/setup"
-	"github.com/eggoor/muster/internal/version"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/catalog"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/paths"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/setup"
+	"github.com/eggoor/eMuster/internal/version"
 )
 
 func runSecret(args []string, g globalOptions, d deps, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: muster secret <set|where|missing|export|import|wizard> ...")
+		fmt.Fprintln(stderr, "usage: emuster secret <set|where|missing|export|import|wizard> ...")
 		return exitUsage
 	}
 	sub := args[0]
@@ -67,7 +67,7 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]")
+		fmt.Fprintln(stderr, "usage: emuster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]")
 		return exitUsage
 	}
 	if tier != "" && tier != "permanent" && tier != "renewable" && tier != "trial" {
@@ -203,7 +203,7 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		client := api.New(p.API.BaseURL, secretValue, d.httpClient, "muster/"+version.Version)
+		client := api.New(p.API.BaseURL, secretValue, d.httpClient, "emuster/"+version.Version)
 		_, verifyErr := client.Models(ctx)
 		cancel()
 		for i := range value {
@@ -283,7 +283,7 @@ func runSecretSet(args []string, g globalOptions, d deps, stdin io.Reader, stdou
 		return exitUsage
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: muster secret set [--no-check] NAME")
+		fmt.Fprintln(stderr, "usage: emuster secret set [--no-check] NAME")
 		return exitUsage
 	}
 	name := fs.Arg(0)
@@ -325,7 +325,7 @@ func runSecretSet(args []string, g globalOptions, d deps, stdin io.Reader, stdou
 	if !noCheck {
 		if p, ok := findAPIProviderForSecret(cat, name); ok {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			client := api.New(p.API.BaseURL, string(value), d.httpClient, "muster/"+version.Version)
+			client := api.New(p.API.BaseURL, string(value), d.httpClient, "emuster/"+version.Version)
 			_, verr := client.Models(ctx)
 			cancel()
 			if verr != nil {
@@ -414,7 +414,7 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster secret missing [--cost free|paid] [--order N]")
+		fmt.Fprintln(stderr, "usage: emuster secret missing [--cost free|paid] [--order N]")
 		return exitUsage
 	}
 	if cost != "" && cost != "free" && cost != "paid" {
@@ -481,7 +481,7 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 		}
 		hint := it.KeysURL
 		if hint == "" {
-			hint = "muster secret set " + it.Secret
+			hint = "emuster secret set " + it.Secret
 		}
 		fmt.Fprintf(tw, "%s\tsecret=%s\tcost=%s\torder=%d\t%s\t%s\n",
 			it.ID, it.Secret, it.Cost, it.Order, envCol, hint)
@@ -571,13 +571,15 @@ func runSecretImport(args []string, g globalOptions, d deps, stdin io.Reader, st
 				continue
 			}
 		}
-		fallback := secretEnvName(name)
-		if val := lookup(fallback); val != "" {
-			matched = append(matched, matchedSecret{
-				name:   name,
-				source: sourcePrefix + fallback,
-				value:  val,
-			})
+		for _, key := range secret.EnvNames(name) {
+			if val := lookup(key); val != "" {
+				matched = append(matched, matchedSecret{
+					name:   name,
+					source: sourcePrefix + key,
+					value:  val,
+				})
+				break
+			}
 		}
 	}
 
@@ -642,13 +644,6 @@ func collectKnownSecretNames(cat config.Catalog) []string {
 	return names
 }
 
-func secretEnvName(name string) string {
-	upper := strings.ToUpper(name)
-	upper = strings.ReplaceAll(upper, ".", "_")
-	upper = strings.ReplaceAll(upper, "-", "_")
-	return "MUSTER_SECRET_" + upper
-}
-
 // parseDotenvFile reads KEY=VALUE pairs from a .env file. Parse errors never
 // include line contents or values.
 func parseDotenvFile(path string) (map[string]string, error) {
@@ -694,7 +689,7 @@ func runSecretWhere(args []string, g globalOptions, d deps, stdin io.Reader, std
 		return exitUsage
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: muster secret where NAME")
+		fmt.Fprintln(stderr, "usage: emuster secret where NAME")
 		return exitUsage
 	}
 	name := fs.Arg(0)
@@ -747,7 +742,7 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]")
+		fmt.Fprintln(stderr, "usage: emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]")
 		return exitUsage
 	}
 	if yesAll && none {
@@ -775,7 +770,7 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	// Setup rewrites the user providers.json, so it stops before doing anything
 	// when a config file cannot be read: saving would drop what it could not parse.
 	if _, _, err := config.Load(dirs); err != nil {
-		fmt.Fprintf(stderr, "setup: %v\nFix the file, or move it aside to start from the built-in catalog, then run muster setup again.\n", err)
+		fmt.Fprintf(stderr, "setup: %v\nFix the file, or move it aside to start from the built-in catalog, then run emuster setup again.\n", err)
 		return exitError
 	}
 

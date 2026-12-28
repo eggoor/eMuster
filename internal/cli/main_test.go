@@ -7,22 +7,22 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/paths"
+	"github.com/eggoor/eMuster/internal/paths"
 )
 
-// TestMain points muster's host, user and state directories at a temporary
+// TestMain points eMuster's host, user and state directories at a temporary
 // directory, so that a test which forgets --config-dir or --state-dir can
 // never read or change the real configuration, secrets setup or jobs.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "muster-cli-test-")
+	dir, err := os.MkdirTemp("", "emuster-cli-test-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	for name, sub := range map[string]string{
-		"MUSTER_HOST_CONFIG_DIR": "host",
-		"MUSTER_CONFIG_DIR":      "config",
-		"MUSTER_STATE_DIR":       "state",
+		"EMUSTER_HOST_CONFIG_DIR": "host",
+		"EMUSTER_CONFIG_DIR":      "config",
+		"EMUSTER_STATE_DIR":       "state",
 	} {
 		if err := os.Setenv(name, filepath.Join(dir, sub)); err != nil {
 			fmt.Fprintln(os.Stderr, err)

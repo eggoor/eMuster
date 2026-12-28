@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 type darwinStore struct {
@@ -42,7 +42,7 @@ func (s *darwinStore) user() string {
 	return "user"
 }
 
-func (s *darwinStore) get(name string) (string, error) {
+func (s *darwinStore) get(name string) (value, source string, err error) {
 	out, err := s.run(context.Background(), "security", []string{
 		"find-generic-password",
 		"-s", s.service(name),
@@ -51,12 +51,12 @@ func (s *darwinStore) get(name string) (string, error) {
 	}, nil)
 	if err != nil {
 		if isDarwinNotFound(err) {
-			return "", fmt.Errorf("%w: %s", ErrNotFound, name)
+			return "", "", fmt.Errorf("%w: %s", ErrNotFound, name)
 		}
-		return "", err
+		return "", "", err
 	}
 	// security -w prints the password followed by a newline.
-	return strings.TrimRight(string(out), "\r\n"), nil
+	return strings.TrimRight(string(out), "\r\n"), "macOS Keychain service " + s.service(name), nil
 }
 
 func (s *darwinStore) set(name string, _ []byte) error {
@@ -74,10 +74,6 @@ func (s *darwinStore) set(name string, _ []byte) error {
 		"-w",
 	}, in)
 	return err
-}
-
-func (s *darwinStore) where(name string) string {
-	return "macOS Keychain service " + s.service(name)
 }
 
 func isDarwinNotFound(err error) bool {

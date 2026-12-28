@@ -778,7 +778,7 @@ func TestDirWritable(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, e := range entries {
-				if strings.HasPrefix(e.Name(), ".muster-write-check-") {
+				if strings.HasPrefix(e.Name(), ".emuster-write-check-") {
 					t.Fatalf("probe file left behind: %s", e.Name())
 				}
 			}

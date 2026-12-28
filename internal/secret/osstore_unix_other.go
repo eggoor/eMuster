@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 type secretToolStore struct {
@@ -27,8 +27,8 @@ func newOSStore(specs map[string]config.SecretSpec, run runner, lookPath lookPat
 	return &secretToolStore{specs: specs, run: run, username: username}
 }
 
-func (s *secretToolStore) service(name string) string {
-	return secretToolService(s.spec(name), name)
+func (s *secretToolStore) services(name string) []string {
+	return secretToolServices(s.spec(name), name)
 }
 
 func (s *secretToolStore) spec(name string) config.SecretSpec {
@@ -47,10 +47,20 @@ func (s *secretToolStore) user() string {
 	return "user"
 }
 
-func (s *secretToolStore) get(name string) (string, error) {
+func (s *secretToolStore) get(name string) (value, source string, err error) {
+	value, service, err := firstFound(s.services(name), func(service string) (string, error) {
+		return s.lookup(service, name)
+	})
+	if err != nil {
+		return "", "", err
+	}
+	return value, "secret-tool service " + service, nil
+}
+
+func (s *secretToolStore) lookup(service, name string) (string, error) {
 	out, err := s.run(context.Background(), "secret-tool", []string{
 		"lookup",
-		"service", s.service(name),
+		"service", service,
 		"account", s.user(),
 	}, nil)
 	if err != nil {
@@ -66,15 +76,11 @@ func (s *secretToolStore) get(name string) (string, error) {
 func (s *secretToolStore) set(name string, value []byte) error {
 	_, err := s.run(context.Background(), "secret-tool", []string{
 		"store",
-		"--label=muster:" + name,
-		"service", s.service(name),
+		"--label=emuster:" + name,
+		"service", s.services(name)[0],
 		"account", s.user(),
 	}, bytes.NewReader(value))
 	return err
-}
-
-func (s *secretToolStore) where(name string) string {
-	return "secret-tool service " + s.service(name)
 }
 
 func isSecretToolNotFound(err error) bool {

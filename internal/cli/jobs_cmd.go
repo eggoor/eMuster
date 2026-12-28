@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 type jobsItem struct {
@@ -29,7 +29,7 @@ func runJobs(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster jobs")
+		fmt.Fprintln(stderr, "usage: emuster jobs")
 		return exitUsage
 	}
 	dirs, err := resolveDirs(g)
@@ -106,7 +106,7 @@ func runShow(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitUsage
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: muster show JOB")
+		fmt.Fprintln(stderr, "usage: emuster show JOB")
 		return exitUsage
 	}
 	jobID := fs.Arg(0)
@@ -148,7 +148,7 @@ func runDiff(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitUsage
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: muster diff JOB")
+		fmt.Fprintln(stderr, "usage: emuster diff JOB")
 		return exitUsage
 	}
 	jobID := fs.Arg(0)
@@ -187,7 +187,7 @@ func runTake(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitUsage
 	}
 	if fs.NArg() != 1 {
-		fmt.Fprintln(stderr, "usage: muster take JOB [--force]")
+		fmt.Fprintln(stderr, "usage: emuster take JOB [--force]")
 		return exitUsage
 	}
 	jobID := fs.Arg(0)
@@ -252,7 +252,7 @@ func runClean(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		return exitUsage
 	}
 	if fs.NArg() > 1 {
-		fmt.Fprintln(stderr, "usage: muster clean [JOB | --older-than D]")
+		fmt.Fprintln(stderr, "usage: emuster clean [JOB | --older-than D]")
 		return exitUsage
 	}
 	dirs, err := resolveDirs(g)
@@ -340,13 +340,13 @@ type cleanKept struct {
 	Reason string `json:"reason"`
 }
 
-// unfinishedReason says why a bare `muster clean` keeps a job, or "" when the
+// unfinishedReason says why a bare `emuster clean` keeps a job, or "" when the
 // job is finished and can go: taken, an API job, or an agent job that left no
 // changes. Running jobs (job.json younger than 24h), agent jobs with changes
-// not yet taken, and jobs muster cannot read are kept.
+// not yet taken, and jobs eMuster cannot read are kept.
 func unfinishedReason(jobDir string, meta jobMeta, metaErr error, now time.Time) string {
 	if metaErr != nil {
-		return "cannot read job.json; remove it with muster clean " + filepath.Base(jobDir)
+		return "cannot read job.json; remove it with emuster clean " + filepath.Base(jobDir)
 	}
 	if meta.Status == "running" {
 		created, ok := jobCreatedTime(jobDir, meta, nil)
@@ -374,7 +374,7 @@ func unfinishedReason(jobDir string, meta jobMeta, metaErr error, now time.Time)
 		if len(changes) == 1 {
 			noun = "change"
 		}
-		return fmt.Sprintf("%d %s not taken; muster take %s, or muster clean %s", len(changes), noun, id, id)
+		return fmt.Sprintf("%d %s not taken; emuster take %s, or emuster clean %s", len(changes), noun, id, id)
 	}
 	return ""
 }

@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/eggoor/muster/internal/version"
+	"github.com/eggoor/eMuster/internal/version"
 )
 
 // Message is one turn of a conversation. Role is "user" or "assistant".
@@ -57,11 +57,11 @@ type Client struct {
 // New creates a Client for the given base URL (a path such as "/v1" is kept).
 // The key is sent as "Authorization: Bearer <key>" only when it is not empty.
 // A nil httpClient yields a client without a global timeout; deadlines then
-// come from the context. The userAgent defaults to "muster/<version>".
+// come from the context. The userAgent defaults to "emuster/<version>".
 func New(baseURL, key string, httpClient *http.Client, userAgent string) *Client {
 	baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
 	if userAgent == "" {
-		userAgent = "muster/" + version.Version
+		userAgent = "emuster/" + version.Version
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{}

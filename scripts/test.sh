@@ -31,12 +31,12 @@ for target in \
 do
 	GOOS="${target%/*}"
 	GOARCH="${target#*/}"
-	OUT="$TMPDIR_BUILD/muster-${GOOS}-${GOARCH}"
+	OUT="$TMPDIR_BUILD/emuster-${GOOS}-${GOARCH}"
 	if [ "$GOOS" = "windows" ]; then
 		OUT="${OUT}.exe"
 	fi
 	echo "  $GOOS/$GOARCH"
-	CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -o "$OUT" ./cmd/muster
+	CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -o "$OUT" ./cmd/emuster
 done
 
 echo "==> script checks"

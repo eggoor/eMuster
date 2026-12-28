@@ -15,7 +15,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 // ErrNotFound is returned when a named secret is not available from any source.
@@ -41,9 +41,9 @@ type runner func(ctx context.Context, name string, args []string, stdin io.Reade
 type lookPather func(string) (string, error)
 
 type osStore interface {
-	get(name string) (string, error)
+	// get returns the value and a description of where it was found.
+	get(name string) (value, source string, err error)
 	set(name string, value []byte) error
-	where(name string) string
 }
 
 // chainStore is the default Store: env -> OS store -> file.
@@ -118,11 +118,13 @@ func validateName(name string) error {
 	return nil
 }
 
-func envName(name string) string {
+// EnvNames returns the environment variables that may hold a secret, in order:
+// the current name, then the one from when the program was called muster.
+func EnvNames(name string) []string {
 	upper := strings.ToUpper(name)
 	upper = strings.ReplaceAll(upper, ".", "_")
 	upper = strings.ReplaceAll(upper, "-", "_")
-	return "MUSTER_SECRET_" + upper
+	return []string{"EMUSTER_SECRET_" + upper, "MUSTER_SECRET_" + upper}
 }
 
 func (c *chainStore) envKeys(name string) []string {
@@ -131,8 +133,7 @@ func (c *chainStore) envKeys(name string) []string {
 	if k := strings.TrimSpace(spec.Env); k != "" {
 		keys = append(keys, k)
 	}
-	keys = append(keys, envName(name))
-	return keys
+	return append(keys, EnvNames(name)...)
 }
 
 func (c *chainStore) getEnv(name string) (string, string, bool) {
@@ -156,7 +157,7 @@ func (c *chainStore) Get(name string) (string, error) {
 		return v, nil
 	}
 	if c.os != nil {
-		v, err := c.os.get(name)
+		v, _, err := c.os.get(name)
 		if err == nil {
 			return v, nil
 		}
@@ -185,10 +186,9 @@ func (c *chainStore) Where(name string) (string, error) {
 		return "environment variable " + k, nil
 	}
 	if c.os != nil {
-		v, err := c.os.get(name)
+		_, source, err := c.os.get(name)
 		if err == nil {
-			_ = v
-			return c.os.where(name), nil
+			return source, nil
 		}
 		if !errors.Is(err, ErrNotFound) {
 			return "", err
@@ -380,18 +380,35 @@ func keychainService(spec config.SecretSpec, name string) string {
 	return name
 }
 
-// secretToolService returns the secret-tool service name for a secret.
-func secretToolService(spec config.SecretSpec, name string) string {
-	if v := strings.TrimSpace(spec.Service); v != "" {
-		return v
-	}
-	return "muster:" + name
+// secretToolServices returns the secret-tool service names to look a secret up
+// under, in order. The first one is used to store it.
+func secretToolServices(spec config.SecretSpec, name string) []string {
+	return entryNames(spec.Service, name)
 }
 
-// windowsTarget returns the Windows credential target name for a secret.
-func windowsTarget(spec config.SecretSpec, name string) string {
-	if v := strings.TrimSpace(spec.Target); v != "" {
-		return v
+// windowsTargets returns the Windows credential target names to look a secret up
+// under, in order. The first one is used to store it.
+func windowsTargets(spec config.SecretSpec, name string) []string {
+	return entryNames(spec.Target, name)
+}
+
+// entryNames returns the configured entry name or, without one, the default name
+// followed by the one from when the program was called muster.
+func entryNames(configured, name string) []string {
+	if v := strings.TrimSpace(configured); v != "" {
+		return []string{v}
 	}
-	return "muster:" + name
+	return []string{"emuster:" + name, "muster:" + name}
+}
+
+// firstFound calls lookup for each entry name until one holds the secret, and
+// returns the value and that entry name.
+func firstFound(entries []string, lookup func(entry string) (string, error)) (value, entry string, err error) {
+	for _, entry = range entries {
+		value, err = lookup(entry)
+		if err == nil || !errors.Is(err, ErrNotFound) {
+			return value, entry, err
+		}
+	}
+	return "", "", err
 }

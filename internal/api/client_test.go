@@ -56,8 +56,8 @@ func TestNewNilHTTPClientHasNoTimeout(t *testing.T) {
 
 func TestNewDefaultUserAgent(t *testing.T) {
 	c := New("http://example.test", "", nil, "")
-	if !strings.HasPrefix(c.userAgent, "muster/") {
-		t.Errorf("userAgent = %q, want muster/<version>", c.userAgent)
+	if !strings.HasPrefix(c.userAgent, "emuster/") {
+		t.Errorf("userAgent = %q, want emuster/<version>", c.userAgent)
 	}
 }
 

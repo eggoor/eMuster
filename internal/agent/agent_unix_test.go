@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
 )
 
 type fakeSecrets struct {

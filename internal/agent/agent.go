@@ -1,4 +1,4 @@
-// Package agent runs agent CLI providers for muster.
+// Package agent runs agent CLI providers for eMuster.
 package agent
 
 import (
@@ -16,9 +16,9 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 // tailSize is how many trailing output bytes are kept in memory for

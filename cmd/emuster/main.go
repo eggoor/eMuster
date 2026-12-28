@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/eggoor/muster/internal/cli"
+	"github.com/eggoor/eMuster/internal/cli"
 )
 
 func main() {

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/setup"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/setup"
 )
 
 func TestListColumnsAligned(t *testing.T) {

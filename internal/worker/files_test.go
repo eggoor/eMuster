@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 // newJob copies the given files into a new job.

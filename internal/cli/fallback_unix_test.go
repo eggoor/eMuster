@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 // TestRunAgentFallbackOnRealProcessOutput runs real processes through

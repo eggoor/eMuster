@@ -8,10 +8,10 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/eggoor/muster/internal/agent"
-	"github.com/eggoor/muster/internal/browser"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/secret"
+	"github.com/eggoor/eMuster/internal/agent"
+	"github.com/eggoor/eMuster/internal/browser"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/secret"
 )
 
 type deps struct {

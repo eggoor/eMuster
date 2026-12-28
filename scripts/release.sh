@@ -13,7 +13,7 @@ fi
 rm -rf "$ROOT/dist"
 mkdir -p "$ROOT/dist"
 
-LD_LIB_VERSION="-s -w -X github.com/eggoor/muster/internal/version.Version=$VERSION"
+LD_LIB_VERSION="-s -w -X github.com/eggoor/eMuster/internal/version.Version=$VERSION"
 
 hash_file() {
 	if command -v sha256sum >/dev/null 2>&1; then
@@ -42,14 +42,14 @@ for target in \
 do
 	GOOS="${target%/*}"
 	GOARCH="${target#*/}"
-	NAME="muster_${GOOS}_${GOARCH}"
+	NAME="emuster_${GOOS}_${GOARCH}"
 	if [ "$GOOS" = "windows" ]; then
 		NAME="${NAME}.exe"
 	fi
 	printf 'Building %s (%s)...\n' "$NAME" "$VERSION"
 	CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
 		-ldflags "$LD_LIB_VERSION" \
-		-o "$ROOT/dist/$NAME" ./cmd/muster
+		-o "$ROOT/dist/$NAME" ./cmd/emuster
 	SUM="$(hash_file "$ROOT/dist/$NAME")"
 	printf '%s  %s\n' "$SUM" "$NAME" >>"$ROOT/dist/SHA256SUMS"
 done

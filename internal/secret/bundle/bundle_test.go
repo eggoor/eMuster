@@ -1112,7 +1112,7 @@ func TestEncryptInvalidEntries(t *testing.T) {
 }
 
 func TestFixedCompatibilityVector(t *testing.T) {
-	const expected = `{"format":"muster-secret-bundle","version":1,"kdf":{"name":"pbkdf2-hmac-sha256","iterations":100000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"cipher":{"name":"aes-256-gcm","nonce":"gIGCg4SFhoeIiYqL"},"ciphertext":"UtHoF7Kq8BqsR9sTSYTvzRcWHPFP6da+HynggCC7mIviNWq6UmSdJJy3H0dz+FpS14igIpyimdp47+QsOvcROpf/kgTYn+CFojRehoF6YL2HhD34n1Mnos0nbBREW8kSb72dxYaRTek3r05JV4gvWCaf9iSsSiI8g5JKgaVB3ORK36nwmsO25KGfngUI6X4="}`
+	const expected = `{"format":"emuster-secret-bundle","version":1,"kdf":{"name":"pbkdf2-hmac-sha256","iterations":100000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"cipher":{"name":"aes-256-gcm","nonce":"gIGCg4SFhoeIiYqL"},"ciphertext":"UtHoF7Kq8BqsR9sTSYTvzRcWHPFP6da+HynggCC7mIviNWq6UmSdJJy3H0dz+FpS14igIpyimdp47+QsOvcROpf/kgTYn+CFojRehoF6YL2HhD34n1Mnos0nbBREW8kSb72dxYaRTek3r05JV4gvWCaf9iSsSiI8g5JKgaVB3AWgvOtY3x5EglrKLQmrFJE="}`
 	entries := []Entry{
 		{Name: "beta.value", Value: []byte{0x00, 0x01, 0x02, 0xfe, 0xff}},
 		{Name: "alpha.value", Value: []byte("fixed-vector-secret")},
@@ -1142,6 +1142,28 @@ func TestFixedCompatibilityVector(t *testing.T) {
 	}
 	if !entriesEqual(decrypted, want) {
 		t.Fatalf("compatibility vector entries mismatch:\ngot  %#v\nwant %#v", decrypted, want)
+	}
+}
+
+// A bundle written when the program was called muster.
+func TestDecryptOldBundle(t *testing.T) {
+	const old = `{"format":"muster-secret-bundle","version":1,"kdf":{"name":"pbkdf2-hmac-sha256","iterations":100000,"salt":"AAECAwQFBgcICQoLDA0ODw=="},"cipher":{"name":"aes-256-gcm","nonce":"gIGCg4SFhoeIiYqL"},"ciphertext":"UtHoF7Kq8BqsR9sTSYTvzRcWHPFP6da+HynggCC7mIviNWq6UmSdJJy3H0dz+FpS14igIpyimdp47+QsOvcROpf/kgTYn+CFojRehoF6YL2HhD34n1Mnos0nbBREW8kSb72dxYaRTek3r05JV4gvWCaf9iSsSiI8g5JKgaVB3ORK36nwmsO25KGfngUI6X4="}`
+	got, err := Decrypt([]byte("vector-passphrase-123"), []byte(old))
+	if err != nil {
+		t.Fatalf("Decrypt: %v", err)
+	}
+	want := []Entry{
+		{Name: "alpha.value", Value: []byte("fixed-vector-secret")},
+		{Name: "beta.value", Value: []byte{0x00, 0x01, 0x02, 0xfe, 0xff}},
+	}
+	if !entriesEqual(got, want) {
+		t.Fatalf("got %#v, want %#v", got, want)
+	}
+
+	// The format name is authenticated, so relabelling a bundle breaks it.
+	relabelled := strings.Replace(old, legacyFormat, Format, 1)
+	if _, err := Decrypt([]byte("vector-passphrase-123"), []byte(relabelled)); !errors.Is(err, ErrDecrypt) {
+		t.Fatalf("Decrypt of a relabelled bundle: %v, want ErrDecrypt", err)
 	}
 }
 

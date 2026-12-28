@@ -6,10 +6,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 type fakeOSStore struct {
@@ -23,15 +24,15 @@ type fakeOSStore struct {
 	getErr map[string]error
 }
 
-func (f *fakeOSStore) get(name string) (string, error) {
+func (f *fakeOSStore) get(name string) (value, source string, err error) {
 	if err := f.getErr[name]; err != nil {
-		return "", err
+		return "", "", err
 	}
 	v, ok := f.values[name]
 	if !ok {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
-	return v, nil
+	return v, f.where(name), nil
 }
 
 func (f *fakeOSStore) set(name string, value []byte) error {
@@ -69,14 +70,14 @@ func TestEnvNameMapping(t *testing.T) {
 		name string
 		want string
 	}{
-		{"openrouter", "MUSTER_SECRET_OPENROUTER"},
-		{"my-secret", "MUSTER_SECRET_MY_SECRET"},
-		{"my.secret", "MUSTER_SECRET_MY_SECRET"},
-		{"a-b.c_d", "MUSTER_SECRET_A_B_C_D"},
+		{"openrouter", "EMUSTER_SECRET_OPENROUTER"},
+		{"my-secret", "EMUSTER_SECRET_MY_SECRET"},
+		{"my.secret", "EMUSTER_SECRET_MY_SECRET"},
+		{"a-b.c_d", "EMUSTER_SECRET_A_B_C_D"},
 	}
 	for _, tt := range tests {
-		if got := envName(tt.name); got != tt.want {
-			t.Errorf("envName(%q) = %q, want %q", tt.name, got, tt.want)
+		if got := EnvNames(tt.name); !slices.Equal(got, []string{tt.want, strings.Replace(tt.want, "EMUSTER_", "MUSTER_", 1)}) {
+			t.Errorf("EnvNames(%q) = %q, want %q and its old name", tt.name, got, tt.want)
 		}
 	}
 }
@@ -96,7 +97,7 @@ func TestChainOrderEnvOverridesAll(t *testing.T) {
 		specs:         map[string]config.SecretSpec{},
 		userConfigDir: dir,
 		env: func(k string) string {
-			if k == "MUSTER_SECRET_TOKEN" {
+			if k == "EMUSTER_SECRET_TOKEN" {
 				return "env-val"
 			}
 			return ""
@@ -114,7 +115,7 @@ func TestChainOrderEnvOverridesAll(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Where: %v", err)
 	}
-	if w != "environment variable MUSTER_SECRET_TOKEN" {
+	if w != "environment variable EMUSTER_SECRET_TOKEN" {
 		t.Fatalf("Where: %q", w)
 	}
 }
@@ -130,7 +131,7 @@ func TestChainOrderSpecEnvFirst(t *testing.T) {
 			switch k {
 			case "CUSTOM_TOKEN":
 				return "custom-val"
-			case "MUSTER_SECRET_TOKEN":
+			case "EMUSTER_SECRET_TOKEN":
 				return "default-val"
 			}
 			return ""
@@ -504,7 +505,7 @@ func TestReadHiddenCRLF(t *testing.T) {
 func TestDefaultChainEnvMapping(t *testing.T) {
 	// Use New() with a fake env to test the real constructor's env behavior.
 	s := New(nil, t.TempDir(), func(k string) string {
-		if k == "MUSTER_SECRET_OPENROUTER" {
+		if k == "EMUSTER_SECRET_OPENROUTER" {
 			return "tok"
 		}
 		return ""
@@ -538,13 +539,76 @@ func TestWhereFileSource(t *testing.T) {
 	}
 }
 
-func TestWindowsTargetHelper(t *testing.T) {
-	if got := windowsTarget(config.SecretSpec{}, "openrouter"); got != "muster:openrouter" {
-		t.Fatalf("got %q", got)
+func TestEntryNames(t *testing.T) {
+	defaults := []string{"emuster:openrouter", "muster:openrouter"}
+	tests := []struct {
+		name  string
+		names func(config.SecretSpec, string) []string
+		spec  config.SecretSpec
+		want  []string
+	}{
+		{"windows default", windowsTargets, config.SecretSpec{}, defaults},
+		{"windows configured", windowsTargets, config.SecretSpec{Target: "custom-target"}, []string{"custom-target"}},
+		{"secret-tool default", secretToolServices, config.SecretSpec{}, defaults},
+		{"secret-tool configured", secretToolServices, config.SecretSpec{Service: "svc"}, []string{"svc"}},
 	}
-	if got := windowsTarget(config.SecretSpec{Target: "custom-target"}, "openrouter"); got != "custom-target" {
-		t.Fatalf("got %q", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.names(tt.spec, "openrouter"); !slices.Equal(got, tt.want) {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
+}
+
+func TestFirstFound(t *testing.T) {
+	broken := errors.New("store is locked")
+	tests := []struct {
+		name      string
+		stored    map[string]string
+		errs      map[string]error
+		wantValue string
+		wantEntry string
+		wantErr   error
+	}{
+		{name: "current entry", stored: map[string]string{"emuster:k": "new", "muster:k": "old"}, wantValue: "new", wantEntry: "emuster:k"},
+		{name: "old entry", stored: map[string]string{"muster:k": "old"}, wantValue: "old", wantEntry: "muster:k"},
+		{name: "neither", wantErr: ErrNotFound},
+		{name: "other errors are not hidden", stored: map[string]string{"muster:k": "old"}, errs: map[string]error{"emuster:k": broken}, wantEntry: "emuster:k", wantErr: broken},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			value, entry, err := firstFound([]string{"emuster:k", "muster:k"}, func(entry string) (string, error) {
+				if err := tt.errs[entry]; err != nil {
+					return "", err
+				}
+				if v, ok := tt.stored[entry]; ok {
+					return v, nil
+				}
+				return "", ErrNotFound
+			})
+			if value != tt.wantValue || entry != tt.wantEntry || !errors.Is(err, tt.wantErr) {
+				t.Fatalf("got (%q, %q, %v), want (%q, %q, %v)", value, entry, err, tt.wantValue, tt.wantEntry, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestOldEnvironmentVariable(t *testing.T) {
+	env := map[string]string{"MUSTER_SECRET_TOKEN": "old-val"}
+	s := &chainStore{userConfigDir: t.TempDir(), env: func(k string) string { return env[k] }}
+	check := func(wantValue, wantVar string) {
+		t.Helper()
+		if v, err := s.Get("token"); err != nil || v != wantValue {
+			t.Fatalf("Get = %q, %v; want %q", v, err, wantValue)
+		}
+		if w, err := s.Where("token"); err != nil || w != "environment variable "+wantVar {
+			t.Fatalf("Where = %q, %v; want %s", w, err, wantVar)
+		}
+	}
+	check("old-val", "MUSTER_SECRET_TOKEN")
+	env["EMUSTER_SECRET_TOKEN"] = "new-val"
+	check("new-val", "EMUSTER_SECRET_TOKEN")
 }
 
 func TestKeychainServiceHelper(t *testing.T) {
@@ -552,15 +616,6 @@ func TestKeychainServiceHelper(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	if got := keychainService(config.SecretSpec{KeychainService: "svc"}, "openrouter"); got != "svc" {
-		t.Fatalf("got %q", got)
-	}
-}
-
-func TestSecretToolServiceHelper(t *testing.T) {
-	if got := secretToolService(config.SecretSpec{}, "openrouter"); got != "muster:openrouter" {
-		t.Fatalf("got %q", got)
-	}
-	if got := secretToolService(config.SecretSpec{Service: "svc"}, "openrouter"); got != "svc" {
 		t.Fatalf("got %q", got)
 	}
 }

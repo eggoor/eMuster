@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/modelpick"
-	"github.com/eggoor/muster/internal/state"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/modelpick"
+	"github.com/eggoor/eMuster/internal/state"
 )
 
 // autoModelMaxAge is how long a model picked for an "auto" provider is reused.

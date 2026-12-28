@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/agent"
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/dispatch"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/state"
-	"github.com/eggoor/muster/internal/workspace"
+	"github.com/eggoor/eMuster/internal/agent"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/dispatch"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/state"
+	"github.com/eggoor/eMuster/internal/workspace"
 )
 
 type skipItem struct {
@@ -71,7 +71,7 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: muster run (--provider a,b | --auto) --brief FILE [options]")
+		fmt.Fprintln(stderr, "usage: emuster run (--provider a,b | --auto) --brief FILE [options]")
 		return exitUsage
 	}
 	if briefPath == "" {

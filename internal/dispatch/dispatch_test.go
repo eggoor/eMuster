@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/state"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/state"
 )
 
 func fakeNow() time.Time { return time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC) }

@@ -23,7 +23,7 @@ func SaveBytes(path string, b []byte) error {
 		return fmt.Errorf("creating config dir: %w", err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".muster-config-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".emuster-config-*.tmp")
 	if err != nil {
 		return fmt.Errorf("creating temp config: %w", err)
 	}

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/eggoor/muster/internal/api"
-	"github.com/eggoor/muster/internal/config"
-	"github.com/eggoor/muster/internal/limits"
-	"github.com/eggoor/muster/internal/secret"
-	"github.com/eggoor/muster/internal/state"
-	"github.com/eggoor/muster/internal/version"
+	"github.com/eggoor/eMuster/internal/api"
+	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
+	"github.com/eggoor/eMuster/internal/secret"
+	"github.com/eggoor/eMuster/internal/state"
+	"github.com/eggoor/eMuster/internal/version"
 )
 
 // defaultMaxOutputTokens applies when a provider sets no api.max_output_tokens.
@@ -36,7 +36,7 @@ func connectAPI(ctx context.Context, d deps, sec secret.Store, store *state.Stor
 			return apiConn{}, fmt.Errorf("secret: %w", err)
 		}
 	}
-	client := api.New(p.API.BaseURL, key, d.httpClient, "muster/"+version.Version)
+	client := api.New(p.API.BaseURL, key, d.httpClient, "emuster/"+version.Version)
 	model, err := resolveModel(ctx, client, store, p, d.now().UTC())
 	if err != nil {
 		return apiConn{}, err

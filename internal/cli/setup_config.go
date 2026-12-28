@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 // How setup treats an existing user providers.json.

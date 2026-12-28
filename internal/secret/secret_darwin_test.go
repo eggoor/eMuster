@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/eggoor/muster/internal/config"
+	"github.com/eggoor/eMuster/internal/config"
 )
 
 type fakeRunner struct {
@@ -40,7 +40,7 @@ func TestDarwinGetUsesSecurity(t *testing.T) {
 		run:      r.run,
 		username: func() string { return "alice" },
 	}
-	v, err := s.get("openrouter")
+	v, _, err := s.get("openrouter")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestDarwinGetUsesSecurity(t *testing.T) {
 func TestDarwinGetDefaultService(t *testing.T) {
 	r := &fakeRunner{out: []byte("v\n")}
 	s := &darwinStore{specs: map[string]config.SecretSpec{}, run: r.run, username: func() string { return "bob" }}
-	_, err := s.get("mykey")
+	_, _, err := s.get("mykey")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestDarwinGetDefaultService(t *testing.T) {
 func TestDarwinNotFoundExit44(t *testing.T) {
 	r := &fakeRunner{err: errors.New("security: exit status 44")}
 	s := &darwinStore{specs: map[string]config.SecretSpec{}, run: r.run, username: func() string { return "u" }}
-	_, err := s.get("missing")
+	_, _, err := s.get("missing")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -87,7 +87,7 @@ func TestDarwinNotFoundExit44(t *testing.T) {
 func TestDarwinNotFoundCouldNotBeFound(t *testing.T) {
 	r := &fakeRunner{err: errors.New("security: could not be found in the keychain")}
 	s := &darwinStore{specs: map[string]config.SecretSpec{}, run: r.run, username: func() string { return "u" }}
-	_, err := s.get("missing")
+	_, _, err := s.get("missing")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -122,7 +122,7 @@ func TestDarwinSetNeverPassesValueInArgv(t *testing.T) {
 func TestDarwinGetArgvNoValue(t *testing.T) {
 	r := &fakeRunner{out: []byte("ok\n")}
 	s := &darwinStore{specs: map[string]config.SecretSpec{}, run: r.run, username: func() string { return "alice" }}
-	_, _ = s.get("mykey")
+	_, _, _ = s.get("mykey")
 	c := r.calls[0]
 	for _, a := range c.args {
 		if a == "ok" {
