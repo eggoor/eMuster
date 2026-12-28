@@ -34,6 +34,32 @@ function Read-YesNo([string]$Prompt) {
     return ($normalized -eq 'y' -or $normalized -eq 'yes')
 }
 
+# These work on the stored PATH value because [Environment]::SetEnvironmentVariable
+# would replace %VARIABLES% in the user's other entries with fixed paths.
+function Get-StoredPath($Key) {
+    $noExpand = [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+    return [string]$Key.GetValue('Path', '', $noExpand)
+}
+
+function Test-PathEntry([string]$PathValue, [string]$Dir) {
+    foreach ($entry in $PathValue.Split(';')) {
+        $expanded = [Environment]::ExpandEnvironmentVariables($entry)
+        if ($expanded -ne '' -and $expanded.TrimEnd('\') -ieq $Dir.TrimEnd('\')) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Add-PathEntry($Key, [string]$Dir) {
+    $path = Get-StoredPath $Key
+    if ($path.Trim() -eq '') {
+        $Key.SetValue('Path', $Dir, [Microsoft.Win32.RegistryValueKind]::ExpandString)
+        return
+    }
+    $Key.SetValue('Path', ($path.TrimEnd(';') + ';' + $Dir), $Key.GetValueKind('Path'))
+}
+
 $archEnv = Get-EnvOrEmpty 'PROCESSOR_ARCHITECTURE'
 if (($archEnv -eq '' -or $archEnv -eq 'x86') -and (Get-EnvOrEmpty 'PROCESSOR_ARCHITEW6432') -ne '') {
     $archEnv = Get-EnvOrEmpty 'PROCESSOR_ARCHITEW6432'
@@ -165,32 +191,23 @@ try {
     }
     Write-Host "Installed eMuster to $target"
 
-    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-    if ($null -eq $userPath) {
-        $userPath = ''
-    }
-    $onUserPath = $false
-    if ($userPath -ne '') {
-        $entries = $userPath.Split(';')
-        foreach ($entry in $entries) {
-            if ($entry -ne '' -and $entry.TrimEnd('\') -ieq $installDir.TrimEnd('\')) {
-                $onUserPath = $true
-                break
+    $envKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        if (-not (Test-PathEntry (Get-StoredPath $envKey) $installDir)) {
+            $addPath = Read-YesNo "Add $installDir to your user PATH? [y/N]"
+            if ($addPath) {
+                Add-PathEntry $envKey $installDir
+                # Deleting a variable that does not exist changes nothing, but tells
+                # running programs to reload the environment. A plain $null would
+                # arrive as '', which newer .NET versions store as an empty variable.
+                [Environment]::SetEnvironmentVariable('EMUSTER_PATH_CHANGED', [NullString]::Value, 'User')
+                Write-Host "Added $installDir to your user PATH. Open a new terminal to use it."
+            } else {
+                Write-Host "Add $installDir to your PATH to run 'emuster' from a new terminal."
             }
         }
-    }
-    if (-not $onUserPath) {
-        $addPath = Read-YesNo "Add $installDir to your user PATH? [y/N]"
-        if ($addPath) {
-            $newPath = $installDir
-            if ($userPath.Trim() -ne '') {
-                $newPath = $userPath.TrimEnd(';') + ';' + $installDir
-            }
-            [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-            Write-Host "Added $installDir to your user PATH. Open a new terminal to use it."
-        } else {
-            Write-Host "Add $installDir to your PATH to run 'emuster' from a new terminal."
-        }
+    } finally {
+        $envKey.Close()
     }
 
     if (-not $NoSetup) {
