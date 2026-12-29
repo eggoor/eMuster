@@ -143,6 +143,62 @@ default; see the [Antigravity terms](https://antigravity.google/terms)), so
 user's approval. Without `--model` it uses the CLI's default model; add
 `"--model", "{model}"` and a `model` to pick one (`agy models` lists them).
 
+### Claude Code
+
+```json
+{
+  "id": "claude",
+  "kind": "agent",
+  "description": "Anthropic Claude Code CLI",
+  "capabilities": ["code", "review", "docs", "text"],
+  "strength": 5,
+  "order": 60,
+  "cost": "paid",
+  "data_policy": "unknown",
+  "command": ["claude", "--dangerously-skip-permissions", "-p"],
+  "stdin": "prompt",
+  "limit_patterns": [
+    "hit your .{0,40}(limit|budget)",
+    "spend limit reached",
+    "credit balance is too low",
+    "usage credits ran out",
+    "out of usage credits",
+    "temporarily limiting requests",
+    "request rejected \\(429\\)"
+  ],
+  "login_patterns": ["login expired"]
+}
+```
+
+Log in with `claude auth login` (or set `ANTHROPIC_API_KEY`). Because `cost` is `paid`,
+automatic selection needs the user's approval (`--allow-paid`). Add `"--model", "{model}"`
+and a `model` to pick a specific model. The patterns cover
+[messages](https://code.claude.com/docs/en/errors) that the built-in ones miss, such as
+"You've hit your session limit", so that a run goes on to the next provider.
+
+### Grok Build
+
+```json
+{
+  "id": "grok",
+  "kind": "agent",
+  "description": "xAI Grok Build CLI",
+  "capabilities": ["code", "review", "docs", "text"],
+  "strength": 4,
+  "order": 70,
+  "cost": "paid",
+  "data_policy": "unknown",
+  "command": ["grok", "--always-approve", "--prompt-file", "{prompt_file}"]
+}
+```
+
+Log in with `grok login` (use `grok login --device-auth` over SSH, or set `XAI_API_KEY`).
+Because `cost` is `paid`, automatic selection needs the user's approval (`--allow-paid`).
+Without `--model` it uses the CLI's default model; add `"--model", "{model}"` and a `model`
+to pick one (`grok models` lists them). npm and WinGet install Grok 1.x, for which this
+command is meant. The native installer in the xAI docs installs 2.x, where `--prompt-file`
+is not confirmed; if `grok --help` does not list it, use `"-p", "{prompt}"` instead.
+
 ## API providers
 
 API providers speak the OpenAI-compatible `/chat/completions` protocol (with SSE

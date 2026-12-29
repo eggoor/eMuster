@@ -1,9 +1,9 @@
 # eMuster: design
 
 eMuster gathers the AI providers available to a user on a host (agent CLIs such as
-OpenCode, Codex, Gemini CLI, Copilot CLI or Antigravity CLI, and plain OpenAI-compatible HTTP APIs)
-into one pool, reports which of them can be used right now, and runs a job on one
-of them. An orchestrating agent (for example a CodeProbe "Enhancer") splits a task
+OpenCode, Codex, Gemini CLI, Copilot CLI, Antigravity CLI, Claude Code or Grok Build,
+and plain OpenAI-compatible HTTP APIs) into one pool, reports which of them can be
+used right now, and runs a job on one of them. An orchestrating agent (for example a CodeProbe "Enhancer") splits a task
 into subtasks and hands each one to `emuster run`.
 
 Nothing host-specific lives in a project repository: the provider catalog,

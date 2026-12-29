@@ -9,7 +9,8 @@ import (
 )
 
 const overview = `eMuster hands coding and text tasks to the AI tools you already have: agent CLIs
-such as OpenCode, Codex, Gemini CLI and Copilot, and free OpenAI-compatible APIs.
+such as OpenCode, Codex, Gemini CLI, Copilot, Antigravity CLI, Claude Code and Grok
+Build, and free OpenAI-compatible APIs.
 It picks a provider you allow that is available, falls back when one hits its limit,
 and runs agent jobs on a copy of your repository, so nothing changes until you take it.
 

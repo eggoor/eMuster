@@ -6,18 +6,19 @@ import (
 	"time"
 
 	"github.com/eggoor/eMuster/internal/config"
+	"github.com/eggoor/eMuster/internal/limits"
 )
 
 func TestAllAndGet(t *testing.T) {
 	all := All()
-	if len(all) != 5 {
-		t.Fatalf("len(All()) = %d, want 5", len(all))
+	if len(all) != 7 {
+		t.Fatalf("len(All()) = %d, want 7", len(all))
 	}
 	ids := make([]string, 0, len(all))
 	for _, c := range all {
 		ids = append(ids, c.ID)
 	}
-	want := []string{"opencode", "codex", "gemini", "copilot", "agy"}
+	want := []string{"opencode", "codex", "gemini", "copilot", "agy", "claude", "grok"}
 	if strings.Join(ids, ",") != strings.Join(want, ",") {
 		t.Fatalf("ids = %v, want %v", ids, want)
 	}
@@ -130,6 +131,43 @@ func TestTemplatesValidateAndRecipesHaveSourceAndChecked(t *testing.T) {
 	}
 }
 
+// Claude Code reports most limits in words of its own; a message that is not
+// recognised ends the run instead of passing the job to the next provider.
+func TestClaudeFailureMessages(t *testing.T) {
+	cl, ok := Get("claude")
+	if !ok {
+		t.Fatal("missing claude")
+	}
+	patterns := limits.Patterns{Limit: cl.Template.LimitPatterns, Login: cl.Template.LoginPatterns}
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		text string
+		want limits.Kind
+	}{
+		{"You've hit your session limit", limits.KindLimit},
+		{"You've hit your weekly limit", limits.KindLimit},
+		{"You've hit your Opus limit", limits.KindLimit},
+		{"You've hit your org's monthly spend limit", limits.KindLimit},
+		{"You've hit your team's shared budget", limits.KindLimit},
+		{"spend limit reached", limits.KindLimit},
+		{"Usage limit reached · wrapping up", limits.KindLimit},
+		{"Credit balance is too low", limits.KindLimit},
+		{"Usage credits ran out before the response was finished.", limits.KindLimit},
+		{"Out of usage credits · waiting for auto-reload", limits.KindLimit},
+		{"Server is temporarily limiting requests", limits.KindLimit},
+		{"Request rejected (429)", limits.KindLimit},
+		{"Not logged in · Please run /login", limits.KindLogin},
+		{"Login expired · Please run /login", limits.KindLogin},
+		{"Authentication required · Sign in again to continue", limits.KindLogin},
+		{"Error: the build failed in main.go", limits.KindOther},
+	}
+	for _, tt := range tests {
+		if got := limits.Classify(tt.text, patterns, now).Kind; got != tt.want {
+			t.Errorf("%q: kind = %v, want %v", tt.text, got, tt.want)
+		}
+	}
+}
+
 func TestSpecificEntries(t *testing.T) {
 	op, ok := Get("opencode")
 	if !ok {
@@ -184,5 +222,42 @@ func TestSpecificEntries(t *testing.T) {
 	cod, _ := Get("codex")
 	if cod.Template.Cost != "paid" {
 		t.Fatalf("codex cost = %q", cod.Template.Cost)
+	}
+
+	cl, ok := Get("claude")
+	if !ok {
+		t.Fatal("missing claude")
+	}
+	if cl.Template.Cost != "paid" || cl.Template.DataPolicy != "unknown" {
+		t.Fatalf("claude policy: cost %q data %q", cl.Template.Cost, cl.Template.DataPolicy)
+	}
+	if strings.Join(cl.LoginArgs, " ") != "claude auth login" {
+		t.Fatalf("claude login args = %v", cl.LoginArgs)
+	}
+	if got := strings.Join(cl.Template.Command, " "); got != "claude --dangerously-skip-permissions -p" {
+		t.Fatalf("claude command = %q", got)
+	}
+	if cl.Template.Stdin != "prompt" {
+		t.Fatalf("claude stdin = %q, want prompt", cl.Template.Stdin)
+	}
+	if len(cl.Recipes) != 3 {
+		t.Fatalf("claude recipes = %d, want 3", len(cl.Recipes))
+	}
+
+	gr, ok := Get("grok")
+	if !ok {
+		t.Fatal("missing grok")
+	}
+	if gr.Template.Cost != "paid" || gr.Template.DataPolicy != "unknown" {
+		t.Fatalf("grok policy: cost %q data %q", gr.Template.Cost, gr.Template.DataPolicy)
+	}
+	if strings.Join(gr.LoginArgs, " ") != "grok login" {
+		t.Fatalf("grok login args = %v", gr.LoginArgs)
+	}
+	if got := strings.Join(gr.Template.Command, " "); got != "grok --always-approve --prompt-file {prompt_file}" {
+		t.Fatalf("grok command = %q", got)
+	}
+	if len(gr.Recipes) != 2 {
+		t.Fatalf("grok recipes = %d, want 2", len(gr.Recipes))
 	}
 }

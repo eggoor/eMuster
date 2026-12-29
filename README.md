@@ -1,10 +1,10 @@
 # eMuster
 
 eMuster (eggor's Muster) is a host/user-level pool of AI providers — agent CLIs (such as
-OpenCode, Codex, Gemini CLI, Copilot CLI and Antigravity CLI) and plain OpenAI-compatible
-HTTP APIs — that any orchestrating agent or human can delegate subtasks to. It gathers the
-providers available to a user on a host, reports which of them can be used right now, and
-runs a job on one of them.
+OpenCode, Codex, Gemini CLI, Copilot CLI, Antigravity CLI, Claude Code and Grok Build)
+and plain OpenAI-compatible HTTP APIs — that any orchestrating agent or human can delegate
+subtasks to. It gathers the providers available to a user on a host, reports which of them
+can be used right now, and runs a job on one of them.
 
 Nothing host-specific lives in a project repository: the provider catalog, secrets and
 rate-limit state belong to the host and the user. eMuster is one self-contained Go
@@ -168,7 +168,8 @@ user over host. Unknown JSON fields produce a warning, not an error.
 
 `emuster setup` writes a built-in catalog to your user `providers.json`:
 
-- the agent CLIs eMuster knows (`opencode-iceman`, `codex`, `gemini-cli`, `copilot`, `agy`);
+- the agent CLIs eMuster knows (`opencode-iceman`, `codex`, `gemini-cli`, `copilot`, `agy`,
+  `claude`, `grok`);
 - about 60 OpenAI-compatible API providers generated from the
   [awesome-free-ai](https://github.com/KhairallahA/awesome-free-ai) list of free AI services,
   plus a few eMuster adds itself (OrcaRouter). The awesome-free-ai data is MIT-licensed;

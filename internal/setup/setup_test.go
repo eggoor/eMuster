@@ -401,6 +401,93 @@ func TestPlanRecipeChoice(t *testing.T) {
 			},
 		},
 		{
+			name:   "claude prefers brew on darwin",
+			goos:   "darwin",
+			report: baseReport,
+			sel:    Selection{Only: []string{"claude"}},
+			want: map[string][]string{
+				"claude": {"brew", "install", "--cask", "claude-code"},
+			},
+		},
+		{
+			name: "claude falls back to npm when brew missing on linux",
+			goos: "linux",
+			report: Report{
+				CLIs:        baseReport.CLIs,
+				Managers:    map[string]bool{"npm": true, "brew": false, "winget": false, "scoop": false},
+				NodeVersion: "v18.0.0",
+			},
+			sel: Selection{Only: []string{"claude"}},
+			want: map[string][]string{
+				"claude": {"npm", "install", "-g", "@anthropic-ai/claude-code"},
+			},
+		},
+		{
+			name: "claude uses winget on windows",
+			goos: "windows",
+			report: Report{
+				CLIs:     baseReport.CLIs,
+				Managers: map[string]bool{"npm": false, "brew": false, "winget": true, "scoop": false},
+			},
+			sel: Selection{Only: []string{"claude"}},
+			want: map[string][]string{
+				"claude": {"winget", "install", "Anthropic.ClaudeCode"},
+			},
+		},
+		{
+			name:   "grok uses npm on linux",
+			goos:   "linux",
+			report: baseReport,
+			sel:    Selection{Only: []string{"grok"}},
+			want: map[string][]string{
+				"grok": {"npm", "install", "-g", "@xai-official/grok"},
+			},
+		},
+		{
+			name: "claude and grok skip npm when node too old",
+			goos: "linux",
+			report: Report{
+				CLIs:        baseReport.CLIs,
+				Managers:    map[string]bool{"npm": true},
+				NodeVersion: "v16.0.0",
+			},
+			sel: Selection{Only: []string{"claude", "grok"}},
+			want: map[string][]string{
+				"claude": nil,
+				"grok":   nil,
+			},
+			wantMsg: map[string]string{
+				"claude": "Node.js 18+ required",
+				"grok":   "Node.js 20+ required",
+			},
+		},
+		{
+			name: "claude and grok use winget on windows when node too old",
+			goos: "windows",
+			report: Report{
+				CLIs:        baseReport.CLIs,
+				Managers:    map[string]bool{"npm": true, "winget": true},
+				NodeVersion: "v16.0.0",
+			},
+			sel: Selection{Only: []string{"claude", "grok"}},
+			want: map[string][]string{
+				"claude": {"winget", "install", "Anthropic.ClaudeCode"},
+				"grok":   {"winget", "install", "--id", "xAI.GrokBuild", "-e"},
+			},
+		},
+		{
+			name: "grok uses winget on windows when npm missing",
+			goos: "windows",
+			report: Report{
+				CLIs:     baseReport.CLIs,
+				Managers: map[string]bool{"npm": false, "brew": false, "winget": true, "scoop": false},
+			},
+			sel: Selection{Only: []string{"grok"}},
+			want: map[string][]string{
+				"grok": {"winget", "install", "--id", "xAI.GrokBuild", "-e"},
+			},
+		},
+		{
 			name:   "selection none returns nil",
 			goos:   "linux",
 			report: baseReport,
