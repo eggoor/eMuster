@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/eggoor/eMuster/internal/config"
 	"github.com/eggoor/eMuster/internal/paths"
 )
 
@@ -41,10 +42,11 @@ type commandSpec struct {
 func commandSpecs() []commandSpec {
 	return []commandSpec{
 		{name: "setup", summary: "Write the provider catalog and set up agent CLIs",
-			usage: "emuster setup [--merge | --overwrite] [--dry-run] [--yes-all | --only IDS | --none]",
+			usage: "emuster setup [--merge | --overwrite] [--dry-run] [--yes-all | --only IDS | --none] [--no-check]",
 			about: "Writes the built-in provider catalog to your providers.json (asking whether to merge\n" +
 				"into or overwrite an existing one), detects agent CLIs, offers to install missing\n" +
-				"ones and to log in to the ones it installed.",
+				"ones and to log in to the ones it installed. Ends by testing the providers that are\n" +
+				"set up, like emuster check --deep.",
 			run: runSetup},
 		{name: "secret", summary: "Store, export, import, or set up API keys",
 			usage: "emuster secret set NAME\n       emuster secret where NAME\n       emuster secret missing\n       emuster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]\n       emuster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run] [--overwrite] [--passphrase-file PATH]\n       emuster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]",
@@ -58,8 +60,8 @@ func commandSpecs() []commandSpec {
 		{name: "check", summary: "Check that providers are set up; --deep tests them",
 			usage: "emuster check [--deep] [--verbose] [IDS...]",
 			about: "Without --deep: agent programs are on PATH, API keys exist and the model is\n" +
-				"listed. With --deep: API providers answer a one-line chat, and agents you name\n" +
-				"run a tiny test job.",
+				"listed. With --deep: API providers answer a one-line chat, and agents run a tiny\n" +
+				"test job, paid ones too. Without IDS, that is every provider that is set up.",
 			run: runCheck},
 		{name: "run", summary: "Run a brief on an agent or API provider",
 			usage: "emuster run (--auto | --provider IDS) --brief FILE [--repo DIR] [flags]",
@@ -106,6 +108,12 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	if len(rest) == 0 {
 		printUsage(stdout)
+		if dirs, err := resolveDirs(g); err == nil && !config.Exists(dirs) {
+			fmt.Fprintln(stderr)
+			if ran, code := offerSetup(dirs, g, cliDeps, stdin, stderr); ran {
+				return code
+			}
+		}
 		return exitUsage
 	}
 

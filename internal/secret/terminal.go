@@ -2,13 +2,10 @@ package secret
 
 import "os"
 
-func isTerminal(f *os.File) bool {
+// IsTerminal reports whether f is a terminal, so that someone can answer there.
+func IsTerminal(f *os.File) bool {
 	if f == nil {
 		return false
 	}
-	fi, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return fi.Mode()&os.ModeCharDevice != 0
+	return isTerminal(f)
 }

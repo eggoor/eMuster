@@ -7,6 +7,17 @@ import (
 	"os/exec"
 )
 
+// isTerminal reports whether f is a character device other than /dev/null,
+// which programs started without an input get as stdin.
+func isTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	null, err := os.Stat(os.DevNull)
+	return err != nil || !os.SameFile(fi, null)
+}
+
 func disableEcho(f *os.File) (func() error, error) {
 	// Use stty as specified. Connect to the provided terminal.
 	if err := runStty(f, "-echo"); err != nil {

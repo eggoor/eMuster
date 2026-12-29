@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/eggoor/eMuster/internal/agent"
 	"github.com/eggoor/eMuster/internal/config"
 )
 
@@ -18,7 +19,9 @@ import (
 // must come from the second agent.
 func TestRunAgentFallbackOnRealProcessOutput(t *testing.T) {
 	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
-	withDeps(t, baseDeps(now))
+	d := baseDeps(now)
+	d.runAgent = agent.Run
+	withDeps(t, d)
 
 	root := t.TempDir()
 	configDir := filepath.Join(root, "config")

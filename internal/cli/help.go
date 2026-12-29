@@ -15,9 +15,9 @@ It picks a provider you allow that is available, falls back when one hits its li
 and runs agent jobs on a copy of your repository, so nothing changes until you take it.
 
 Get started:
-  emuster setup                                   write the provider catalog, find agent CLIs
+  emuster setup                                   write the catalog, find and test CLIs
   emuster secret set ID                           store a provider's API key
-  emuster check --deep ID                         test that a provider answers
+  emuster check --deep [ID]                       test that providers answer
 
 Typical job:
   emuster run --auto --repo . --brief task.md     an agent works on a copy of the repo

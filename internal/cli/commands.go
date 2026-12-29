@@ -134,7 +134,31 @@ func writeJSON(w io.Writer, stderr io.Writer, v any) int {
 	return exitOK
 }
 
-func loadCatalog(dirs paths.Dirs, stderr io.Writer) (config.Catalog, bool) {
+// offerSetup says that there is no providers.json and, when someone can answer,
+// asks whether to run setup now, with setupArgs. It reports whether setup ran,
+// and its exit code. Setup writes and asks on stderr: stdout is for the result
+// of the command that needs the catalog, and may be a file.
+func offerSetup(dirs paths.Dirs, g globalOptions, d deps, stdin io.Reader, stderr io.Writer, setupArgs ...string) (ran bool, code int) {
+	fmt.Fprintf(stderr, "No providers.json in %s or %s.\n", dirs.UserConfig, dirs.HostConfig)
+	if g.JSON || !d.isTerminal(stdin) {
+		fmt.Fprintln(stderr, `Run "emuster setup" to create one.`)
+		return false, exitOK
+	}
+	if yes, err := askYesNo(stdin, stderr, `Run "emuster setup" now? [y/N] `); err != nil || !yes {
+		return false, exitOK
+	}
+	return true, runSetup(setupArgs, g, d, stdin, stderr, stderr)
+}
+
+// loadCatalog loads the provider catalog and prints its problems. Without any
+// providers.json it offers setup first and then goes on, with an empty catalog
+// if the user declined.
+func loadCatalog(dirs paths.Dirs, g globalOptions, d deps, stdin io.Reader, stderr io.Writer, setupArgs ...string) (config.Catalog, bool) {
+	if !config.Exists(dirs) {
+		if ran, code := offerSetup(dirs, g, d, stdin, stderr, setupArgs...); ran && code != exitOK {
+			return config.Catalog{}, false
+		}
+	}
 	cat, problems, err := config.Load(dirs)
 	if err != nil {
 		fmt.Fprintln(stderr, err)

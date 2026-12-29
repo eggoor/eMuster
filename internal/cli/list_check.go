@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eggoor/eMuster/internal/api"
@@ -50,7 +51,7 @@ func runList(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
 	}
@@ -149,7 +150,7 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	fs := newFlagSet("check", &g)
 	var all, deep, verbose bool
 	fs.BoolVar(&all, "all", false, "show all providers, including missing-secret lines")
-	fs.BoolVar(&deep, "deep", false, "test providers: a one-line chat, or a tiny job for agents you name")
+	fs.BoolVar(&deep, "deep", false, "test providers: a one-line chat, or a tiny job for agents")
 	fs.BoolVar(&verbose, "verbose", false, "show what was checked for providers that pass")
 	fs.BoolVar(&verbose, "v", false, "short for --verbose")
 	if err := parseFlags(fs, args); err != nil {
@@ -162,7 +163,11 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	var setupArgs []string
+	if deep {
+		setupArgs = []string{"--no-check"} // the check below tests everything anyway
+	}
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr, setupArgs...)
 	if !ok {
 		return exitError
 	}
@@ -188,11 +193,12 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	}
 
 	sec := d.newSecret(cat.Secrets, dirs.UserConfig, os.Getenv)
-	items := make([]checkItem, 0, len(providers))
+	if deep && len(ids) == 0 {
+		fmt.Fprintln(stderr, testingNote)
+	}
+	items := checkProviders(context.Background(), d, sec, store, providers, deep, now)
 	anyFail := false
-	for _, p := range providers {
-		item := checkProvider(context.Background(), d, sec, store, p, deep, len(ids) > 0 && contains(ids, p.ID), now)
-		items = append(items, item)
+	for _, item := range items {
 		// A provider whose key was never stored is unconfigured, not broken:
 		// it fails the check only when named explicitly.
 		if item.Result == "missing-secret" && len(ids) == 0 {
@@ -232,28 +238,57 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	return exitOK
 }
 
-func contains(ss []string, s string) bool {
-	for _, v := range ss {
-		if v == s {
-			return true
-		}
+const (
+	// checkParallel is how many providers are checked at the same time.
+	checkParallel = 4
+	// checkTimeout ends the check of a provider that does not answer, for
+	// example an agent CLI that waits for a login.
+	checkTimeout = 3 * time.Minute
+	// testingNote tells what a deep check of all providers is doing.
+	testingNote = "Testing the providers that are set up, paid ones too: a tiny job for agents, a one-line chat for APIs. This can take a few minutes."
+)
+
+// checkProviders checks several providers at a time and returns the results in
+// the order of providers.
+func checkProviders(ctx context.Context, d deps, sec secret.Store, store *state.Store, providers []config.Provider, deep bool, now time.Time) []checkItem {
+	items := make([]checkItem, len(providers))
+	slots := make(chan struct{}, checkParallel)
+	var wg sync.WaitGroup
+	for i, p := range providers {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			items[i] = checkProvider(ctx, d, sec, store, p, deep, now)
+		})
 	}
-	return false
+	wg.Wait()
+
+	st := stateSnapshotOrEmpty(store)
+	for i := range items {
+		ps := st.Providers[items[i].ID]
+		items[i].LastTest, items[i].LastTestAt = ps.LastTest, ps.LastTestAt
+		items[i].Disabled, _ = disabledText(ps, now)
+	}
+	return items
 }
 
-func checkProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, explicitlyNamed bool, now time.Time) checkItem {
+func checkProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, now time.Time) checkItem {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
 	var item checkItem
 	switch p.Kind {
 	case "agent":
-		item = checkAgentProvider(ctx, d, sec, store, p, deep, explicitlyNamed, now)
+		item = checkAgentProvider(ctx, d, sec, store, p, deep, now)
 	case "api":
 		item = checkAPIProvider(ctx, d, sec, store, p, deep, now)
 	default:
 		return checkItem{ID: p.ID, Result: "error", Detail: "unknown provider kind"}
 	}
-	ps := stateSnapshotOrEmpty(store).Providers[p.ID]
-	item.LastTest, item.LastTestAt = ps.LastTest, ps.LastTestAt
-	item.Disabled, _ = disabledText(ps, now)
+	// A deep check that fails before the test job or chat has failed too. A
+	// provider that is not set up was not tested and keeps its last result.
+	if deep && item.Result != "missing" && item.Result != "missing-secret" {
+		recordTest(store, p.ID, item.Result == "ok", d)
+	}
 	return item
 }
 
@@ -273,7 +308,7 @@ func checkSecrets(sec secret.Store, p config.Provider) (checkItem, bool) {
 	return checkItem{}, false
 }
 
-func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, explicitlyNamed bool, now time.Time) checkItem {
+func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, now time.Time) checkItem {
 	hasPrompt := false
 	for _, arg := range p.Command {
 		if strings.Contains(arg, "{prompt}") || strings.Contains(arg, "{prompt_file}") {
@@ -322,16 +357,15 @@ func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *st
 		detailParts = append(detailParts, "version: "+ver)
 	}
 
-	if deep && explicitlyNamed {
+	if deep {
 		test := testAgent(ctx, d, sec, store, p, now)
-		recordTest(store, p.ID, test.Result == "ok", d)
 		if test.Result != "ok" {
 			return test
 		}
 		detailParts = append(detailParts, test.Detail)
 	}
 
-	return checkItem{ID: p.ID, Result: "ok", Detail: strings.Join(detailParts, "; "), Tested: deep && explicitlyNamed}
+	return checkItem{ID: p.ID, Result: "ok", Detail: strings.Join(detailParts, "; "), Tested: deep}
 }
 
 // testAgent runs an agent with a tiny brief in a temporary folder.
@@ -360,7 +394,9 @@ func testAgent(ctx context.Context, d deps, sec secret.Store, store *state.Store
 	case outcome.Kind == limits.KindLimit:
 		return checkItem{ID: p.ID, Result: "limited", Detail: outcome.Reason}
 	case outcome.Kind == limits.KindLogin:
-		return checkItem{ID: p.ID, Result: "login", Detail: outcome.Reason}
+		return checkItem{ID: p.ID, Result: "login", Detail: fmt.Sprintf("%s; log in, then run: emuster check --deep %s", outcome.Reason, p.ID)}
+	case res.TimedOut:
+		return checkItem{ID: p.ID, Result: "error", Detail: "test job stopped: not finished after " + roundDuration(res.Duration)}
 	case outcome.Kind != limits.KindOK && res.ExitCode != 0:
 		return checkItem{ID: p.ID, Result: "error", Detail: fmt.Sprintf("test job exited %d", res.ExitCode)}
 	}
@@ -439,7 +475,6 @@ func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *stat
 			MaxTokens:   16,
 			Temperature: temp,
 		})
-		recordTest(store, p.ID, err == nil, d)
 		if err != nil {
 			if he, ok := err.(*api.HTTPError); ok {
 				outcome := limits.FromHTTP(he.Status, he.Header, he.Body, limits.Patterns{Limit: p.LimitPatterns, Login: p.LoginPatterns}, now)

@@ -20,6 +20,7 @@ import (
 	"github.com/eggoor/eMuster/internal/paths"
 	"github.com/eggoor/eMuster/internal/secret"
 	"github.com/eggoor/eMuster/internal/setup"
+	"github.com/eggoor/eMuster/internal/state"
 	"github.com/eggoor/eMuster/internal/version"
 )
 
@@ -79,7 +80,7 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
 	}
@@ -426,7 +427,7 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
 	}
@@ -538,7 +539,7 @@ func runSecretImport(args []string, g globalOptions, d deps, stdin io.Reader, st
 	if filePath != "" {
 		return runSecretImportBundle(filePath, overwrite, dryRun, passphraseFile, g, d, dirs, stdin, stdout, stderr)
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
 	}
@@ -633,13 +634,8 @@ func collectKnownSecretNames(cat config.Catalog) []string {
 		}
 	}
 	for _, p := range cat.Providers {
-		if p.API != nil && strings.TrimSpace(p.API.Secret) != "" {
-			seen[p.API.Secret] = true
-		}
-		for _, v := range p.Env {
-			if name, ok := strings.CutPrefix(v, "secret:"); ok && name != "" {
-				seen[name] = true
-			}
+		for _, name := range p.SecretNames() {
+			seen[name] = true
 		}
 	}
 	names := make([]string, 0, len(seen))
@@ -734,11 +730,12 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	var dryRun bool
 	var yesAll bool
 	var only string
-	var none bool
+	var none, noCheck bool
 	fs.BoolVar(&dryRun, "dry-run", false, "only show what setup would do")
 	fs.BoolVar(&yesAll, "yes-all", false, "answer yes to install prompts")
 	fs.StringVar(&only, "only", "", "consider only these agent CLI `IDS`, comma-separated")
 	fs.BoolVar(&none, "none", false, "install nothing")
+	fs.BoolVar(&noCheck, "no-check", false, "do not test the providers at the end")
 	var merge, overwrite, skipConfig bool
 	fs.BoolVar(&merge, "merge", false, "merge the built-in catalog into an existing config without asking")
 	fs.BoolVar(&overwrite, "overwrite", false, "replace an existing config with the built-in catalog without asking (keeps a backup)")
@@ -748,7 +745,7 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		return exitUsage
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintln(stderr, "usage: emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]")
+		fmt.Fprintln(stderr, "usage: emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none] [--no-check]")
 		return exitUsage
 	}
 	if yesAll && none {
@@ -838,6 +835,7 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 	results := setup.Execute(context.Background(), env, steps, ask, dryRun)
 
 	// Offer login for CLIs installed during this run.
+	var checks []checkItem
 	if !dryRun {
 		installedNow := map[string]bool{}
 		for _, r := range results {
@@ -871,16 +869,15 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 			installedNow[r.Step.CLI] = false
 		}
 
-		// Check the agent providers setup added, now that installs are done.
-		if !g.JSON {
-			if err := checkAddedAgents(d, dirs, cfg.Added, msgOut); err != nil {
-				fmt.Fprintln(stderr, err)
-				return exitError
-			}
-		}
 		if err := setup.RecordInstalled(dirs.State, results); err != nil {
 			fmt.Fprintln(stderr, err)
 			return exitError
+		}
+		if !noCheck {
+			if checks, err = testSetUpProviders(d, dirs, msgOut); err != nil {
+				fmt.Fprintln(stderr, err)
+				return exitError
+			}
 		}
 	} else {
 		// dry run: just show plan (Execute already printed)
@@ -894,8 +891,9 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 			Planned  int               `json:"planned_steps"`
 			DryRun   bool              `json:"dry_run"`
 			Config   setupConfigResult `json:"config"`
+			Checks   []checkItem       `json:"checks,omitempty"`
 		}
-		return writeJSON(stdout, stderr, setupJSON{Detected: report.CLIs, Planned: len(steps), DryRun: dryRun, Config: cfg})
+		return writeJSON(stdout, stderr, setupJSON{Detected: report.CLIs, Planned: len(steps), DryRun: dryRun, Config: cfg, Checks: checks})
 	}
 	return exitOK
 }
@@ -972,41 +970,39 @@ func printSetupConfig(w io.Writer, r setupConfigResult) {
 	}
 }
 
-// checkAddedAgents runs a non-deep check on the agent providers among ids and
-// prints one line each.
-func checkAddedAgents(d deps, dirs paths.Dirs, ids []string, w io.Writer) error {
-	if len(ids) == 0 {
-		return nil
-	}
+// testSetUpProviders deep-checks the configured providers that are set up, that
+// is, whose programs are on PATH and whose secrets are stored, and prints one
+// line each.
+func testSetUpProviders(d deps, dirs paths.Dirs, w io.Writer) ([]checkItem, error) {
 	cat, _, err := config.Load(dirs)
 	if err != nil {
-		return err
-	}
-	want := make(map[string]bool, len(ids))
-	for _, id := range ids {
-		want[id] = true
-	}
-	var agents []config.Provider
-	for _, p := range cat.Providers {
-		if want[p.ID] && p.Kind == "agent" {
-			agents = append(agents, p)
-		}
-	}
-	if len(agents) == 0 {
-		return nil
+		return nil, err
 	}
 	store, err := openState(dirs, d)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	sec := d.newSecret(cat.Secrets, dirs.UserConfig, os.Getenv)
+	hasSecret := func(name string) bool { _, err := sec.Get(name); return err == nil }
 	now := d.now().UTC()
+	var ready []config.Provider
+	for _, p := range cat.Providers {
+		// The empty state keeps disabled providers in: the test may enable them.
+		if avail, _ := providerAvailability(p, state.File{}, d.lookPath, now, hasSecret); avail == "available" {
+			ready = append(ready, p)
+		}
+	}
+	if len(ready) == 0 {
+		fmt.Fprintln(w, "No provider to test yet: no agent CLI is on PATH and no API key is stored.")
+		return nil, nil
+	}
+	fmt.Fprintln(w, testingNote)
+	items := checkProviders(context.Background(), d, sec, store, ready, true, now)
 	tw := newTable(w)
-	for _, p := range agents {
-		item := checkProvider(context.Background(), d, sec, store, p, false, false, now)
+	for _, item := range items {
 		fmt.Fprintln(tw, checkLine(item, false, now))
 	}
-	return tw.Flush()
+	return items, tw.Flush()
 }
 
 // b2i returns 1 for true and 0 for false, for counting set flags.

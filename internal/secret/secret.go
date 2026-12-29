@@ -82,7 +82,7 @@ func realRun(ctx context.Context, name string, args []string, stdin io.Reader) (
 	cmd.Stdin = stdin
 	// When stdin is a terminal file, connect stdout/stderr to the real terminal
 	// so interactive commands (e.g. macOS security -w prompt) work as specified.
-	if f, ok := stdin.(*os.File); ok && isTerminal(f) {
+	if f, ok := stdin.(*os.File); ok && IsTerminal(f) {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		if err := cmd.Run(); err != nil {
@@ -336,7 +336,7 @@ func ReadHidden(in *os.File, out io.Writer, prompt string) ([]byte, error) {
 	if in == nil {
 		return nil, errors.New("input is nil")
 	}
-	if isTerminal(in) {
+	if IsTerminal(in) {
 		if prompt != "" && out != nil {
 			if _, err := io.WriteString(out, prompt); err != nil {
 				return nil, err

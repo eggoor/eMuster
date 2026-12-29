@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,6 +66,8 @@ func withDeps(t *testing.T, d deps) {
 	t.Cleanup(func() { cliDeps = old })
 }
 
+// baseDeps are dependencies that reach nothing real: agents succeed without
+// being started, and the network ends at this machine.
 func baseDeps(now time.Time) deps {
 	d := defaultDeps()
 	d.now = func() time.Time { return now }
@@ -77,7 +81,18 @@ func baseDeps(now time.Time) deps {
 	d.runInteractive = func(ctx context.Context, argv []string, dir string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return nil
 	}
-	d.httpClient = http.DefaultClient
+	d.runAgent = func(context.Context, config.Provider, string, string, string, secret.Store, []string) (agent.Result, error) {
+		return agent.Result{Outcome: limits.Outcome{Kind: limits.KindOK}}, nil
+	}
+	d.httpClient = &http.Client{Transport: &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			if host, _, _ := net.SplitHostPort(addr); host != "localhost" && !net.ParseIP(host).IsLoopback() {
+				return nil, fmt.Errorf("test must not connect to %s", addr)
+			}
+			return new(net.Dialer).DialContext(ctx, network, addr)
+		},
+	}}
+	d.isTerminal = func(io.Reader) bool { return false }
 	d.sleep = func(context.Context, time.Duration) error { return nil }
 	return d
 }
@@ -730,7 +745,7 @@ func TestSetupMergesCatalogAndChecksAgents(t *testing.T) {
 	}
 	checked := false
 	for _, line := range strings.Split(out, "\n") {
-		if f := strings.Fields(line); len(f) > 1 && f[0] == "opencode-iceman" && strings.Join(f[1:], " ") == "set up, not tested (--deep tests it)" {
+		if f := strings.Fields(line); len(f) > 1 && f[0] == "opencode-iceman" && strings.Join(f[1:], " ") == "ready to serve" {
 			checked = true
 		}
 	}

@@ -172,8 +172,9 @@ From awesome-free-ai's `data/providers.json` and `data/models.json` it keeps the
 entries with `cat` llm, `openai_compatible` true and a `base_url`, and maps them:
 - `kind` api, `capabilities` text and review, `description` "<name>: <free offer>".
 - `order` 200 / 300 / 400 and `cost` free / free / paid for tier permanent /
-  renewable / trial (one-time credit must not be spent without `--allow-paid`); an
-  unknown tier is treated like trial, with a warning.
+  renewable / trial (`run --auto` must not spend one-time credit without `--allow-paid`;
+  a deep check may use a little of it); an unknown tier is treated like trial, with a
+  warning.
 - `data_policy` from the offer and limits text: `trains` for "train on", "used to
   train/improve", "for training", "data sharing"; else `may-log` for log, retain,
   collect, store; else `unknown`.
@@ -223,11 +224,14 @@ File `<state>/state.json`:
 (`(*File).SetModel`, `(*File).ClearModel`, `state.CachedModel(ps, now, maxAge)`).
 `last_test` (`passed` or `failed`) / `last_test_at` hold the result of the last deep
 check (`(*File).RecordTest(id string, passed bool, at time.Time)`). A passed one also
-clears `disabled_till` and `reason`: the provider has just answered.
+clears `disabled_till` and `reason`: the provider has just answered. A deep check that
+fails before the test job or chat, for example while listing models, counts as failed; one
+that finds a program or secret missing tested nothing and keeps the earlier result.
 
 - A provider is **available** when `disabled_till` is empty or not after now (UTC).
 - `Disable(id, until, reason)` never replaces a later `disabled_till` with an earlier one.
-- Updates are serialized with a lock file `<state>/state.lock` created with
+- Updates are serialized, between goroutines by a mutex in `Store` and between processes
+  with a lock file `<state>/state.lock` created with
   `O_CREATE|O_EXCL`; a lock older than 10 minutes is considered stale and removed;
   waiting for the lock gives up after 30 s with an error.
   Writes are atomic (temp file + rename). A missing state file means empty state.
@@ -502,13 +506,16 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   the command's first word) looked up on PATH, reported as `<program> found at <path>`
   or `<program> not found on PATH`, then its `env` secrets (`missing-secret` when one is
   not stored), and optional `version_command`; with `--deep`
-  and the agent named, a test job "Reply with OK." in a temporary folder, reported as
+  a test job "Reply with OK." in a temporary folder, reported as
   `test job ("Reply with OK.") finished in <time>, exit 0`. The detail column always
   says what passed: for API providers where the key was found (`key in <store>` or
   `no key needed`), `<model> is in the model list` (or `model auto: <id>, picked from
   N listed models`) and, with `--deep`, `test chat ("Reply with OK.") answered in
   <time>: "<first 40 characters of the reply>"`; api: secret present, `GET /models` lists the model; `--deep`
-  sends a one-line chat request. Updates state on limit/login outcomes. Exit 1 if
+  sends a one-line chat request. `--deep` without ids tests every agent and API provider
+  that is set up, paid ones too, after a note on stderr. Four providers are checked at a
+  time (`checkProviders`), each for at most 3 minutes, so that a CLI waiting for a login
+  cannot hold up the rest. Updates state on limit/login outcomes. Exit 1 if
   any result is not `ok`; `missing-secret` counts only when the provider was named,
   so a plain `emuster check` passes with unconfigured providers. Model ids
   match with or without a `models/` prefix (Gemini's endpoint reports
@@ -547,7 +554,16 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   described under Secrets (`--overwrite` only with `--file`). They report each
   secret's source or status, never values; export writes no plaintext metadata, and
   import writes nothing until the bundle is fully decrypted and validated.
-- `emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none]` — see Setup.
+- `emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none] [--no-check]` — see Setup.
+
+A command that needs the provider catalog (`list`, `check`, `run`, `secret missing`,
+`secret wizard`, `secret import` from the environment, `secret export --all`), and a bare
+`emuster`, says on stderr when neither the host nor the user has a `providers.json`
+(`config.Exists`). On a terminal, and without `--json`, it asks `Run "emuster setup" now?
+[y/N]`, runs setup on yes, with all its output on stderr because stdout belongs to the
+command, and then goes on with the command; a failed setup ends it with exit 1. The null
+device is not a terminal. Otherwise it prints `Run "emuster setup" to create one.` and goes on with an empty
+catalog. `check --deep` runs that setup with `--no-check`, since it tests everything itself.
 
 ## Setup (internal/catalog, internal/setup)
 
@@ -592,8 +608,12 @@ Then it:
 4. For each CLI installed in this run that runs, offers to start its login command
    interactively; never enters credentials. CLIs that were already installed are
    assumed to be logged in and are not asked about.
-5. Runs a non-deep `emuster check` on the agent providers it added to the config.
-6. Records what it installed in `<state>/installed.json` for later removal.
+5. Records what it installed in `<state>/installed.json` for later removal.
+6. Ends with a deep check (see `emuster check --deep`) of every configured provider that is
+   set up: agents whose programs are on PATH and API providers, both only with their
+   secrets stored. Disabled providers are included, since passing enables them. A provider
+   that fails does not change setup's exit code. `--no-check` and `--dry-run` leave this
+   out; with `--json` the results are in `checks`.
 
 ## Bootstrap scripts
 

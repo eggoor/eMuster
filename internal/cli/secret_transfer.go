@@ -100,7 +100,7 @@ func runSecretExport(args []string, g globalOptions, d deps, stdin io.Reader, st
 	var cat config.Catalog
 	if all {
 		var ok bool
-		cat, ok = loadCatalog(dirs, stderr)
+		cat, ok = loadCatalog(dirs, g, d, stdin, stderr)
 		if !ok {
 			return exitError
 		}

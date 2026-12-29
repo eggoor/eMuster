@@ -127,7 +127,7 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
-	cat, ok := loadCatalog(dirs, stderr)
+	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
 	}

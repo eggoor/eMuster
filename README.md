@@ -84,7 +84,9 @@ COMMAND` or `emuster COMMAND --help` lists a command's flags.
 1. `emuster setup` — write the built-in catalog to your user `providers.json` (the known
    agent CLIs plus free API providers, see [Configuration](#configuration)), then
    detect installed agent CLIs and package managers, offer install recipes (asking
-   `Install? [y/N]`, default No) and each new CLI's login command. If `providers.json`
+   `Install? [y/N]`, default No) and each new CLI's login command. At the end it tests
+   every provider that is set up, like `emuster check --deep` (`--no-check` leaves that
+   out). Commands that find no `providers.json` offer to run setup. If `providers.json`
    already exists, setup asks whether to **merge** the built-in catalog into it (add
    the providers it lacks, keep everything else; the default), **overwrite** it (the
    old file is kept as `providers.json.bak-<time>`) or **skip** it (leave it as it is);
@@ -102,9 +104,10 @@ COMMAND` or `emuster COMMAND --help` lists a command's flags.
    and availability.
 5. `emuster check [--deep] [--verbose] [ids...]` — check that agent requirements are on PATH (and
    optional `version_command`), that API secrets exist and `GET /models` lists the
-   model, or with `--deep` send a one-line chat request (for agents: a tiny test job,
-   only for agents you name). A provider that passes shows `ready to serve` after a
-   deep check. A quick check says `set up` and how the last deep check ended, for example
+   model, or with `--deep` send a one-line chat request (for agents: a tiny test job).
+   Without ids, `--deep` tests every agent and API provider that is set up, paid ones
+   too, four at a time and each for at most 3 minutes. A provider that passes shows
+   `ready to serve` after a deep check. A quick check says `set up` and how the last deep check ended, for example
    `set up, test passed 5m ago` or `set up, not tested (--deep tests it)`, or `disabled
    until <t>: <reason>` when runs pass the provider over; add
    `--verbose` to see what was checked. Any other line shows the problem: `missing`

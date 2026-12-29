@@ -13,6 +13,16 @@ import (
 	"github.com/eggoor/eMuster/internal/paths"
 )
 
+// Exists reports whether there is a providers.json for the host or the user.
+func Exists(dirs paths.Dirs) bool {
+	for _, dir := range []string{dirs.HostConfig, dirs.UserConfig} {
+		if _, err := os.Stat(filepath.Join(dir, "providers.json")); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
+}
+
 // Load reads the host and user provider catalogs, merges them, applies defaults,
 // and validates the result. Missing files are not errors. Invalid or unreadable
 // files are returned as errors (with the file path in the message). Unknown JSON

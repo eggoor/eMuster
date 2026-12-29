@@ -24,6 +24,8 @@ type deps struct {
 	openURL        func(string) error
 	httpClient     *http.Client
 	sleep          func(context.Context, time.Duration) error
+	// isTerminal reports whether someone can answer a question on stdin.
+	isTerminal func(stdin io.Reader) bool
 }
 
 func defaultDeps() deps {
@@ -37,7 +39,13 @@ func defaultDeps() deps {
 		openURL:        browser.Open,
 		httpClient:     &http.Client{},
 		sleep:          sleepContext,
+		isTerminal:     readerIsTerminal,
 	}
+}
+
+func readerIsTerminal(r io.Reader) bool {
+	f, ok := r.(*os.File)
+	return ok && secret.IsTerminal(f)
 }
 
 // sleepContext waits for d, or until ctx ends, whose error it then returns.

@@ -16,6 +16,14 @@ var (
 	procSetConsoleMode = kernel32.NewProc("SetConsoleMode")
 )
 
+// isTerminal reports whether f is a console; the null device NUL is a
+// character device as well, but has no console mode.
+func isTerminal(f *os.File) bool {
+	var mode uint32
+	r1, _, _ := procGetConsoleMode.Call(f.Fd(), uintptr(unsafe.Pointer(&mode)))
+	return r1 != 0
+}
+
 func disableEcho(f *os.File) (func() error, error) {
 	h := syscall.Handle(f.Fd())
 	var mode uint32

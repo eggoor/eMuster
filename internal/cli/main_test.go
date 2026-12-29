@@ -6,13 +6,16 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/eggoor/eMuster/internal/paths"
 )
 
 // TestMain points eMuster's host, user and state directories at a temporary
 // directory, so that a test which forgets --config-dir or --state-dir can
-// never read or change the real configuration, secrets setup or jobs.
+// never read or change the real configuration, secrets setup or jobs. A test
+// that forgets withDeps gets baseDeps without any program on PATH, so that it
+// cannot start an agent CLI of the machine it runs on.
 func TestMain(m *testing.M) {
 	dir, err := os.MkdirTemp("", "emuster-cli-test-")
 	if err != nil {
@@ -29,6 +32,8 @@ func TestMain(m *testing.M) {
 			os.Exit(1)
 		}
 	}
+	cliDeps = baseDeps(time.Now())
+	cliDeps.lookPath = func(string) (string, error) { return "", os.ErrNotExist }
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

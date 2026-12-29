@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -63,6 +64,7 @@ func (f *File) ensure() {
 
 // Store is the runtime state store.
 type Store struct {
+	mu       sync.Mutex // goroutines queue here, processes at the lock file
 	dir      string
 	now      func() time.Time
 	lockPath string
@@ -256,6 +258,8 @@ func (s *Store) writeFile(f *File) error {
 // error naming the lock path.
 // The lock is also released on fn error or panic.
 func (s *Store) Update(fn func(*File) error) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	lockPath := s.lockPath
 	deadline := s.now().Add(lockTimeout)
 

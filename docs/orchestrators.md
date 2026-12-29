@@ -27,7 +27,9 @@ This prints a JSON array. Each element has:
 
 Choose only providers whose `availability` is `available`. Use `emuster check [ids...]`
 if you need to verify a provider before a batch (API checks confirm the secret exists
-and `GET /models` lists the model; `--deep` sends a one-line chat request). Note that
+and `GET /models` lists the model; `--deep` sends a one-line chat request, or a tiny job
+to an agent). Name the providers with `--deep`: without ids it tests all that are set up,
+paid ones too. Note that
 starting a disabled provider through `--provider` is still governed by its state; check
 availability first. Warnings (for example unknown config fields) go to stderr and are
 not part of the JSON on stdout.
