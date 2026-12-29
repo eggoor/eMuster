@@ -104,7 +104,9 @@ COMMAND` or `emuster COMMAND --help` lists a command's flags.
    optional `version_command`), that API secrets exist and `GET /models` lists the
    model, or with `--deep` send a one-line chat request (for agents: a tiny test job,
    only for agents you name). A provider that passes shows `ready to serve` after a
-   deep check, or `set up, not tested (--deep tests it)` after a quick one; add
+   deep check. A quick check says `set up` and how the last deep check ended, for example
+   `set up, test passed 5m ago` or `set up, not tested (--deep tests it)`, or `disabled
+   until <t>: <reason>` when runs pass the provider over; add
    `--verbose` to see what was checked. Any other line shows the problem: `missing`
    (program not on PATH), `missing-secret` (key not stored), `error`, `limited` or
    `login`, with details. In `--json` the result is `ok` for a pass, with `tested`
@@ -265,7 +267,8 @@ the resolved directories (and `emuster paths --json` prints them as JSON).
 Under the state directory:
 
 - `state.json` — per-provider runtime state: `disabled_till`, `reason`, `runs`,
-  `successes`, `failures`, `last_used`. A missing file means empty state.
+  `successes`, `failures`, `last_used`, and the result of the last deep check
+  (`last_test`, `last_test_at`). A missing file means empty state.
 - `state.lock` — serializes updates.
 - `jobs/<job-id>/` — one directory per job containing `job.json`, `brief.md`,
   `output.log`, `work/` (the isolated copy) and, for API providers, `response.md`.
@@ -337,7 +340,9 @@ When a provider hits a limit or login failure, `emuster run` records `disabled_t
 hours for a login) and tries the next candidate. A request that is too large for a
 provider also goes to the next one, and pauses the first for a minute. Other failures stop
 and are reported.
-`emuster list` shows `available`, `disabled until <t>: <reason>` or `missing <exe>`.
+`emuster list` shows `available`, `disabled until <t>: <reason>`, `missing <exe>` or
+`missing secret <name>`. To use a disabled provider again before that time, for example
+after logging in, run `emuster check --deep ID`: if it passes, the provider is enabled.
 Providers marked `cost: "paid"` are only selected with `--allow-paid`; providers whose
 `data_policy` is `trains` are only selected with `--allow-training`.
 

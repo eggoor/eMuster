@@ -113,18 +113,31 @@ type checkItem struct {
 	Detail string `json:"detail"`
 	// Tested is true when a deep check really ran the provider.
 	Tested bool `json:"tested,omitempty"`
+	// LastTest and LastTestAt are the result and time of the last deep check,
+	// this one or an earlier one.
+	LastTest   string     `json:"last_test,omitempty"`
+	LastTestAt *time.Time `json:"last_test_at,omitempty"`
+	// Disabled says until when and why runs pass the provider over.
+	Disabled string `json:"disabled,omitempty"`
 }
 
 // checkLine is the human form of a check result. A passing provider gets a
 // short status, with the details only when verbose; anything else keeps its
 // verdict and details, since they say what to fix.
-func checkLine(it checkItem, verbose bool) string {
+func checkLine(it checkItem, verbose bool, now time.Time) string {
 	if it.Result != "ok" {
 		return it.ID + "\t" + it.Result + "\t" + it.Detail
 	}
 	status := "set up, not tested (--deep tests it)"
-	if it.Tested {
+	switch {
+	case it.Tested:
 		status = "ready to serve"
+	case it.Disabled != "":
+		status = it.Disabled + " (--deep tests it again)"
+	case it.LastTestAt != nil && it.LastTest == state.TestPassed:
+		status = "set up, test passed " + ago(now.Sub(*it.LastTestAt))
+	case it.LastTestAt != nil:
+		status = "set up, test failed " + ago(now.Sub(*it.LastTestAt)) + " (--deep tests it again)"
 	}
 	if verbose {
 		return it.ID + "\t" + status + "\t" + it.Detail
@@ -207,7 +220,7 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 			missingCount++
 			continue
 		}
-		fmt.Fprintln(tw, checkLine(it, verbose))
+		fmt.Fprintln(tw, checkLine(it, verbose, now))
 	}
 	_ = tw.Flush()
 	if missingCount > 0 {
@@ -229,14 +242,35 @@ func contains(ss []string, s string) bool {
 }
 
 func checkProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, explicitlyNamed bool, now time.Time) checkItem {
+	var item checkItem
 	switch p.Kind {
 	case "agent":
-		return checkAgentProvider(ctx, d, sec, store, p, deep, explicitlyNamed, now)
+		item = checkAgentProvider(ctx, d, sec, store, p, deep, explicitlyNamed, now)
 	case "api":
-		return checkAPIProvider(ctx, d, sec, store, p, deep, now)
+		item = checkAPIProvider(ctx, d, sec, store, p, deep, now)
 	default:
 		return checkItem{ID: p.ID, Result: "error", Detail: "unknown provider kind"}
 	}
+	ps := stateSnapshotOrEmpty(store).Providers[p.ID]
+	item.LastTest, item.LastTestAt = ps.LastTest, ps.LastTestAt
+	item.Disabled, _ = disabledText(ps, now)
+	return item
+}
+
+// checkSecrets returns a missing-secret result for the first secret of p that
+// is not stored.
+func checkSecrets(sec secret.Store, p config.Provider) (checkItem, bool) {
+	for _, name := range p.SecretNames() {
+		if _, err := sec.Get(name); err == nil {
+			continue
+		}
+		detail := fmt.Sprintf("secret %q not set; run: emuster secret set %s", name, name)
+		if p.API != nil && p.API.KeysURL != "" {
+			detail += " (" + p.API.KeysURL + ")"
+		}
+		return checkItem{ID: p.ID, Result: "missing-secret", Detail: detail}, true
+	}
+	return checkItem{}, false
 }
 
 func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, explicitlyNamed bool, now time.Time) checkItem {
@@ -262,6 +296,10 @@ func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *st
 	if len(detailParts) == 0 {
 		detailParts = append(detailParts, "no programs required")
 	}
+	// without its secrets the agent would not even start
+	if item, missing := checkSecrets(sec, p); missing {
+		return item
+	}
 	// version_command
 	if len(p.VersionCommand) > 0 {
 		vctx, cancel := context.WithTimeout(ctx, 10*time.Second)
@@ -285,44 +323,48 @@ func checkAgentProvider(ctx context.Context, d deps, sec secret.Store, store *st
 	}
 
 	if deep && explicitlyNamed {
-		// run agent with tiny brief in temp workdir
-		tmp, err := os.MkdirTemp("", "emuster-check-*")
-		if err != nil {
-			return checkItem{ID: p.ID, Result: "error", Detail: "temp dir: " + err.Error()}
+		test := testAgent(ctx, d, sec, store, p, now)
+		recordTest(store, p.ID, test.Result == "ok", d)
+		if test.Result != "ok" {
+			return test
 		}
-		defer os.RemoveAll(tmp)
-		briefPath := filepath.Join(tmp, "brief.md")
-		if err := os.WriteFile(briefPath, []byte(checkPrompt+"\n"), 0o600); err != nil {
-			return checkItem{ID: p.ID, Result: "error", Detail: "write brief: " + err.Error()}
-		}
-		logPath := filepath.Join(tmp, "output.log")
-		res, runErr := d.runAgent(ctx, p, tmp, briefPath, logPath, sec, nil)
-		outcome := res.Outcome
-		if runErr != nil && outcome.Kind == limits.KindOK {
-			outcome = limits.Outcome{Kind: limits.KindOther, Reason: runErr.Error()}
-		}
-		// update state on limit/login
-		recordOutcome(store, p.ID, outcome, d, now)
-		if runErr != nil {
-			return checkItem{ID: p.ID, Result: "error", Detail: "deep run: " + runErr.Error()}
-		}
-		jobDone := fmt.Sprintf("test job (%q) finished in %s, exit 0", checkPrompt, roundDuration(res.Duration))
-		switch outcome.Kind {
-		case limits.KindOK:
-			detailParts = append(detailParts, jobDone)
-		case limits.KindLimit:
-			return checkItem{ID: p.ID, Result: "limited", Detail: outcome.Reason}
-		case limits.KindLogin:
-			return checkItem{ID: p.ID, Result: "login", Detail: outcome.Reason}
-		default:
-			if res.ExitCode != 0 {
-				return checkItem{ID: p.ID, Result: "error", Detail: fmt.Sprintf("test job exited %d", res.ExitCode)}
-			}
-			detailParts = append(detailParts, jobDone)
-		}
+		detailParts = append(detailParts, test.Detail)
 	}
 
 	return checkItem{ID: p.ID, Result: "ok", Detail: strings.Join(detailParts, "; "), Tested: deep && explicitlyNamed}
+}
+
+// testAgent runs an agent with a tiny brief in a temporary folder.
+func testAgent(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, now time.Time) checkItem {
+	tmp, err := os.MkdirTemp("", "emuster-check-*")
+	if err != nil {
+		return checkItem{ID: p.ID, Result: "error", Detail: "temp dir: " + err.Error()}
+	}
+	defer os.RemoveAll(tmp)
+	briefPath := filepath.Join(tmp, "brief.md")
+	if err := os.WriteFile(briefPath, []byte(checkPrompt+"\n"), 0o600); err != nil {
+		return checkItem{ID: p.ID, Result: "error", Detail: "write brief: " + err.Error()}
+	}
+	logPath := filepath.Join(tmp, "output.log")
+	res, runErr := d.runAgent(ctx, p, tmp, briefPath, logPath, sec, nil)
+	outcome := res.Outcome
+	if runErr != nil && outcome.Kind == limits.KindOK {
+		outcome = limits.Outcome{Kind: limits.KindOther, Reason: runErr.Error()}
+	}
+	// update state on limit/login
+	recordOutcome(store, p.ID, outcome, d, now)
+	if runErr != nil {
+		return checkItem{ID: p.ID, Result: "error", Detail: "deep run: " + runErr.Error()}
+	}
+	switch {
+	case outcome.Kind == limits.KindLimit:
+		return checkItem{ID: p.ID, Result: "limited", Detail: outcome.Reason}
+	case outcome.Kind == limits.KindLogin:
+		return checkItem{ID: p.ID, Result: "login", Detail: outcome.Reason}
+	case outcome.Kind != limits.KindOK && res.ExitCode != 0:
+		return checkItem{ID: p.ID, Result: "error", Detail: fmt.Sprintf("test job exited %d", res.ExitCode)}
+	}
+	return checkItem{ID: p.ID, Result: "ok", Detail: fmt.Sprintf("test job (%q) finished in %s, exit 0", checkPrompt, roundDuration(res.Duration))}
 }
 
 func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *state.Store, p config.Provider, deep bool, now time.Time) checkItem {
@@ -330,22 +372,12 @@ func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *stat
 		return checkItem{ID: p.ID, Result: "error", Detail: "missing api config"}
 	}
 	// secret present
+	if item, missing := checkSecrets(sec, p); missing {
+		return item
+	}
 	key := ""
 	if p.API.Secret != "" {
-		v, err := sec.Get(p.API.Secret)
-		if err != nil {
-			detail := fmt.Sprintf("secret %q not set; run: emuster secret set %s", p.API.Secret, p.API.Secret)
-			if p.API.KeysURL != "" {
-				detail += " (" + p.API.KeysURL + ")"
-			}
-			return checkItem{ID: p.ID, Result: "missing-secret", Detail: detail}
-		}
-		key = v
-		// show where, never value
-		where, err := sec.Where(p.API.Secret)
-		if err == nil {
-			_ = where // detail below
-		}
+		key, _ = sec.Get(p.API.Secret)
 	}
 	client := api.New(p.API.BaseURL, key, d.httpClient, "emuster/"+version.Version)
 	models, err := client.Models(ctx)
@@ -407,6 +439,7 @@ func checkAPIProvider(ctx context.Context, d deps, sec secret.Store, store *stat
 			MaxTokens:   16,
 			Temperature: temp,
 		})
+		recordTest(store, p.ID, err == nil, d)
 		if err != nil {
 			if he, ok := err.(*api.HTTPError); ok {
 				outcome := limits.FromHTTP(he.Status, he.Header, he.Body, limits.Patterns{Limit: p.LimitPatterns, Login: p.LoginPatterns}, now)
@@ -446,6 +479,17 @@ func recordOutcome(store *state.Store, id string, outcome limits.Outcome, d deps
 	})
 }
 
+// recordTest remembers how a deep check ended, for later quick checks.
+func recordTest(store *state.Store, id string, passed bool, d deps) {
+	if store == nil {
+		return
+	}
+	_ = store.Update(func(f *state.File) error {
+		f.RecordTest(id, passed, d.now())
+		return nil
+	})
+}
+
 func modelIDMatches(configured, reported string) bool {
 	if configured == reported {
 		return true
@@ -461,6 +505,20 @@ func roundDuration(d time.Duration) string {
 		return d.Round(time.Millisecond).String()
 	}
 	return d.Round(100 * time.Millisecond).String()
+}
+
+// ago says how long ago something was, in one unit.
+func ago(d time.Duration) string {
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
 }
 
 // quoteReply shows the start of a test reply on one line.

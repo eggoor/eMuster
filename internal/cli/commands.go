@@ -167,14 +167,8 @@ func openState(dirs paths.Dirs, d deps) (*state.Store, error) {
 }
 
 func providerAvailability(p config.Provider, st state.File, lookPath func(string) (string, error), now time.Time, hasSecret func(string) bool) (string, string) {
-	ps := st.Providers[p.ID]
-	if !state.Available(ps, now) {
-		until := ""
-		if ps.DisabledTill != nil {
-			until = ps.DisabledTill.UTC().Format(time.RFC3339)
-		}
-		reason := ps.Reason
-		return fmt.Sprintf("disabled until %s: %s", until, reason), until
+	if text, until := disabledText(st.Providers[p.ID], now); text != "" {
+		return text, until
 	}
 	if p.Kind == "agent" {
 		for _, exe := range p.Requires {
@@ -183,10 +177,24 @@ func providerAvailability(p config.Provider, st state.File, lookPath func(string
 			}
 		}
 	}
-	if p.Kind == "api" && p.API != nil && p.API.Secret != "" && hasSecret != nil && !hasSecret(p.API.Secret) {
-		return "missing secret " + p.API.Secret, ""
+	if hasSecret != nil {
+		for _, name := range p.SecretNames() {
+			if !hasSecret(name) {
+				return "missing secret " + name, ""
+			}
+		}
 	}
 	return "available", ""
+}
+
+// disabledText says until when and why a provider is disabled, and repeats the
+// time alone; both are empty when it is not disabled.
+func disabledText(ps state.ProviderState, now time.Time) (text, until string) {
+	if state.Available(ps, now) {
+		return "", ""
+	}
+	until = ps.DisabledTill.UTC().Format(time.RFC3339)
+	return fmt.Sprintf("disabled until %s: %s", until, ps.Reason), until
 }
 
 func parseDurationFlag(s string) (time.Duration, error) {

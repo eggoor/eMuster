@@ -433,28 +433,31 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 	sec := d.newSecret(cat.Secrets, dirs.UserConfig, os.Getenv)
 	items := make([]missingSecretItem, 0)
 	for _, p := range cat.Providers {
-		if p.API == nil || p.API.Secret == "" {
-			continue
-		}
 		if cost != "" && p.Cost != cost {
 			continue
 		}
 		if maxOrder >= 0 && p.Order > maxOrder {
 			continue
 		}
-		if _, err := sec.Get(p.API.Secret); err == nil {
-			continue
+		keysURL := ""
+		if p.API != nil {
+			keysURL = p.API.KeysURL
 		}
-		items = append(items, missingSecretItem{
-			ID:         p.ID,
-			Secret:     p.API.Secret,
-			Cost:       p.Cost,
-			DataPolicy: p.DataPolicy,
-			Order:      p.Order,
-			Strength:   p.Strength,
-			Env:        strings.TrimSpace(cat.Secrets[p.API.Secret].Env),
-			KeysURL:    p.API.KeysURL,
-		})
+		for _, name := range p.SecretNames() {
+			if _, err := sec.Get(name); err == nil {
+				continue
+			}
+			items = append(items, missingSecretItem{
+				ID:         p.ID,
+				Secret:     name,
+				Cost:       p.Cost,
+				DataPolicy: p.DataPolicy,
+				Order:      p.Order,
+				Strength:   p.Strength,
+				Env:        strings.TrimSpace(cat.Secrets[name].Env),
+				KeysURL:    keysURL,
+			})
+		}
 	}
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
@@ -464,7 +467,10 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 		if a.Strength != b.Strength {
 			return a.Strength > b.Strength
 		}
-		return a.ID < b.ID
+		if a.ID != b.ID {
+			return a.ID < b.ID
+		}
+		return a.Secret < b.Secret
 	})
 	if g.JSON {
 		return writeJSON(stdout, stderr, items)
@@ -998,7 +1004,7 @@ func checkAddedAgents(d deps, dirs paths.Dirs, ids []string, w io.Writer) error 
 	tw := newTable(w)
 	for _, p := range agents {
 		item := checkProvider(context.Background(), d, sec, store, p, false, false, now)
-		fmt.Fprintln(tw, checkLine(item, false))
+		fmt.Fprintln(tw, checkLine(item, false, now))
 	}
 	return tw.Flush()
 }

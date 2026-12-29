@@ -170,8 +170,12 @@ func skipReason(p config.Provider, named bool, st state.File, req Request, lookP
 			}
 		}
 	}
-	if p.Kind == "api" && p.API != nil && p.API.Secret != "" && req.HasSecret != nil && !req.HasSecret(p.API.Secret) {
-		return "missing secret " + p.API.Secret, true
+	if req.HasSecret != nil {
+		for _, name := range p.SecretNames() {
+			if !req.HasSecret(name) {
+				return "missing secret " + name, true
+			}
+		}
 	}
 	return "", false
 }

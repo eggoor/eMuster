@@ -90,8 +90,9 @@ user's approval (`--allow-paid`).
 }
 ```
 
-Store the key with `emuster secret set gemini` if you use `GEMINI_API_KEY`; otherwise
-use Gemini CLI's interactive login. The free tier may use content to improve Google
+Store the key with `emuster secret set gemini`; until then eMuster passes the provider
+over. To use Gemini CLI's interactive login instead, remove the `env` line from the
+provider in your `providers.json`. The free tier may use content to improve Google
 products, so `data_policy` is `trains` and automatic selection needs `--allow-training`
 and the user's approval.
 

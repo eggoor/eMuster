@@ -64,10 +64,12 @@ func TestDeepCheckSaysWhatPassed(t *testing.T) {
 		}
 	}
 
-	// Without --deep nothing is tested, and the status says so.
+	// Without --deep nothing is tested; the status tells of the deep check above.
 	_, out, _ = runCLI(t, append(append([]string{}, base...), "ag", "ap")...)
-	if !strings.Contains(out, "ap  set up, not tested (--deep tests it)") {
-		t.Fatalf("quick check out=%q", out)
+	for _, id := range []string{"ag", "ap"} {
+		if got := checkStatus(out, id); got != "set up, test passed just now" {
+			t.Fatalf("quick check: %s is %q", id, got)
+		}
 	}
 
 	code, out, errOut = runCLI(t, append(append([]string{}, base...), "--verbose", "--deep", "ag", "ap")...)

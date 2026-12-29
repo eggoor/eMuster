@@ -31,7 +31,17 @@ type ProviderState struct {
 	Model string `json:"model,omitempty"`
 	// ModelAt is when Model was chosen.
 	ModelAt *time.Time `json:"model_at,omitempty"`
+	// LastTest is how the last deep check ended: TestPassed or TestFailed.
+	LastTest string `json:"last_test,omitempty"`
+	// LastTestAt is when that deep check ended.
+	LastTestAt *time.Time `json:"last_test_at,omitempty"`
 }
+
+// Values of ProviderState.LastTest.
+const (
+	TestPassed = "passed"
+	TestFailed = "failed"
+)
 
 // File is the on-disk state: a schema version and per-provider state.
 type File struct {
@@ -143,6 +153,25 @@ func (f *File) Record(id string, success bool, at time.Time) {
 		ps.Failures++
 	}
 	ps.LastUsed = at
+	f.Providers[id] = ps
+}
+
+// RecordTest records how a deep check of a provider ended. A provider that
+// passed has just answered, so an earlier limit or login failure no longer
+// disables it.
+func (f *File) RecordTest(id string, passed bool, at time.Time) {
+	if f.Providers == nil {
+		f.Providers = map[string]ProviderState{}
+	}
+	ps := f.Providers[id]
+	ps.LastTest = TestFailed
+	if passed {
+		ps.LastTest = TestPassed
+		ps.DisabledTill = nil
+		ps.Reason = ""
+	}
+	t := at.UTC()
+	ps.LastTestAt = &t
 	f.Providers[id] = ps
 }
 

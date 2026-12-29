@@ -215,11 +215,15 @@ File `<state>/state.json`:
 {"schema": 1, "providers": {"iceman": {
   "disabled_till": "2026-12-19T18:00:00Z", "reason": "rate limit",
   "runs": 12, "successes": 10, "failures": 2, "last_used": "2026-12-19T15:00:00Z",
-  "model": "openrouter/free", "model_at": "2026-12-19T15:00:00Z"}}}
+  "model": "openrouter/free", "model_at": "2026-12-19T15:00:00Z",
+  "last_test": "passed", "last_test_at": "2026-12-19T14:00:00Z"}}}
 ```
 
 `model` / `model_at` hold the pick for an `api.model` "auto" provider
 (`(*File).SetModel`, `(*File).ClearModel`, `state.CachedModel(ps, now, maxAge)`).
+`last_test` (`passed` or `failed`) / `last_test_at` hold the result of the last deep
+check (`(*File).RecordTest(id string, passed bool, at time.Time)`). A passed one also
+clears `disabled_till` and `reason`: the provider has just answered.
 
 - A provider is **available** when `disabled_till` is empty or not after now (UTC).
 - `Disable(id, until, reason)` never replaces a later `disabled_till` with an earlier one.
@@ -448,8 +452,10 @@ kind (an API provider also passes for agent jobs if it is named in IDs or lists 
 else its reason is "capability code missing": the job sends it repository files, which
 `--auto` must not do unasked), all capabilities present, `cost` paid only with
 AllowPaid, `data_policy` `trains` only with AllowTraining, strength, availability in
-state, agent `requires` found by lookPath, and last, API providers whose `api.secret`
+state, agent `requires` found by lookPath, and last, providers with a secret that
 HasSecret reports missing ("missing secret <name>"; a nil HasSecret assumes present).
+`(config.Provider).SecretNames()` lists them: `api.secret`, or for an agent the
+`secret:<name>` values in `env`.
 `run` sets HasSecret from the secret store, so unconfigured providers never stop a run.
 Order: explicit IDs in the given order; otherwise `order`, then higher `strength`, then
 success rate (successes/runs, unknown = 0.5), then id. `Run(ctx, candidates, attempt
@@ -481,17 +487,21 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
 - `emuster list [--all]` — providers with kind, capabilities, cost, data policy,
   availability (`available`, `disabled until <t>: <reason>`, `missing <exe>`),
   sorted like the dispatcher: `order`, then higher `strength`, then id (the
-  success-rate tie-break is left out so the listing stays stable). API providers whose
-  secret cannot be resolved show `missing secret <name>`.
+  success-rate tie-break is left out so the listing stays stable). Providers with a
+  secret that cannot be resolved show `missing secret <name>`.
 - `emuster check [--deep] [--verbose] [ids...]` — human output: a passing provider is
-  one short line, `ready to serve` when a deep check really ran it (`checkItem.Tested`)
-  or `set up, not tested (--deep tests it)`; `--verbose` adds the details below. Other
-  results print verdict and details. JSON keeps `result` `ok` plus `detail` and
-  `tested`. Agent: an error if the command has neither `{prompt}` nor
+  one short line, `ready to serve` when a deep check really ran it (`checkItem.Tested`).
+  Otherwise the line says what state knows: `disabled until <t>: <reason>`, `set up,
+  test passed <age> ago` or `test failed <age> ago` from the last deep check, or `set up,
+  not tested (--deep tests it)`. None of these changes the exit code. `--verbose` adds
+  the details below. Other results print verdict and details. JSON keeps `result` `ok`
+  plus `detail` and `tested`, and has `last_test`, `last_test_at` and `disabled` when
+  known. Agent: an error if the command has neither `{prompt}` nor
   `{prompt_file}` (anywhere in an argument) and `stdin` is not `prompt`, since the
   brief would never reach the agent; then each program in `requires` (by default
   the command's first word) looked up on PATH, reported as `<program> found at <path>`
-  or `<program> not found on PATH`, and optional `version_command`; with `--deep`
+  or `<program> not found on PATH`, then its `env` secrets (`missing-secret` when one is
+  not stored), and optional `version_command`; with `--deep`
   and the agent named, a test job "Reply with OK." in a temporary folder, reported as
   `test job ("Reply with OK.") finished in <time>, exit 0`. The detail column always
   says what passed: for API providers where the key was found (`key in <store>` or
@@ -500,7 +510,7 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   <time>: "<first 40 characters of the reply>"`; api: secret present, `GET /models` lists the model; `--deep`
   sends a one-line chat request. Updates state on limit/login outcomes. Exit 1 if
   any result is not `ok`; `missing-secret` counts only when the provider was named,
-  so a plain `emuster check` passes with unconfigured API providers. Model ids
+  so a plain `emuster check` passes with unconfigured providers. Model ids
   match with or without a `models/` prefix (Gemini's endpoint reports
   `models/<id>`).
 - `emuster run (--provider id[,id...] | --auto) --brief FILE [--repo DIR] [--kind

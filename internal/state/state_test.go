@@ -157,6 +157,34 @@ func TestDisableKeepsLater(t *testing.T) {
 	}
 }
 
+func TestRecordTest(t *testing.T) {
+	f := newFile()
+	base := time.Now().UTC()
+	f.Record("p", true, base)
+	f.Disable("p", base.Add(time.Hour), "login required")
+
+	f.RecordTest("p", false, base.Add(time.Minute))
+	ps := f.Providers["p"]
+	if ps.LastTest != TestFailed || !ps.LastTestAt.Equal(base.Add(time.Minute)) {
+		t.Fatalf("failed test = %+v", ps)
+	}
+	if Available(ps, base) || ps.Reason != "login required" {
+		t.Fatalf("a failed test must not enable the provider: %+v", ps)
+	}
+
+	f.RecordTest("p", true, base.Add(2*time.Minute))
+	ps = f.Providers["p"]
+	if ps.LastTest != TestPassed || !ps.LastTestAt.Equal(base.Add(2*time.Minute)) {
+		t.Fatalf("passed test = %+v", ps)
+	}
+	if !Available(ps, base) || ps.Reason != "" {
+		t.Fatalf("a passed test must enable the provider: %+v", ps)
+	}
+	if ps.Runs != 1 || ps.Successes != 1 {
+		t.Fatalf("a test must not count as a run: %+v", ps)
+	}
+}
+
 func TestRecordCounters(t *testing.T) {
 	f := newFile()
 	base := time.Now().UTC()

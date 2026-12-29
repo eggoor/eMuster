@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,6 +180,28 @@ func TestMergeReplaceRemove(t *testing.T) {
 	}
 	if cat.Secrets["s3"].Env != "U3" {
 		t.Fatalf("s3: %+v", cat.Secrets["s3"])
+	}
+}
+
+func TestSecretNames(t *testing.T) {
+	tests := []struct {
+		name string
+		p    Provider
+		want []string
+	}{
+		{"agent without env", Provider{Kind: "agent"}, nil},
+		{"agent with plain env", Provider{Kind: "agent", Env: map[string]string{"A": "x", "B": "secret:"}}, nil},
+		{"agent with secrets", Provider{Kind: "agent", Env: map[string]string{"A": "secret:z", "B": "secret:a", "C": "secret:z", "D": "x"}}, []string{"a", "z"}},
+		{"api without spec", Provider{Kind: "api"}, nil},
+		{"api without key", Provider{Kind: "api", API: &APISpec{}}, nil},
+		{"api with key", Provider{Kind: "api", API: &APISpec{Secret: "k"}}, []string{"k"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.p.SecretNames(); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %q want %q", got, tc.want)
+			}
+		})
 	}
 }
 

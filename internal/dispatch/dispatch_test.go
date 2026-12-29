@@ -359,7 +359,7 @@ func TestSelectSecretCheck(t *testing.T) {
 			wantCalls: map[string]int{},
 		},
 		{
-			name: "agent provider never asked about secrets",
+			name: "agent without secrets never asked about them",
 			req: Request{
 				Kind:      "agent",
 				AllowPaid: false,
@@ -429,6 +429,32 @@ func TestSelectSecretCheck(t *testing.T) {
 				t.Fatalf("expected no calls, got %v", calls)
 			}
 		})
+	}
+}
+
+func TestSelectSkipsAgentWithoutItsSecret(t *testing.T) {
+	cat := config.Catalog{Providers: []config.Provider{
+		{ID: "keyed", Kind: "agent", Cost: "free", DataPolicy: "no-training", Order: 1, Strength: 3, Command: []string{"tool"},
+			Env: map[string]string{"KEY": "secret:k1", "MODE": "plain"}},
+		{ID: "plain", Kind: "agent", Cost: "free", DataPolicy: "no-training", Order: 2, Strength: 3, Command: []string{"tool"}},
+	}}
+	st := state.File{Schema: 1, Providers: map[string]state.ProviderState{}}
+	for _, tc := range []struct {
+		stored  bool
+		wantIDs []string
+	}{
+		{false, []string{"plain"}},
+		{true, []string{"keyed", "plain"}},
+	} {
+		for _, ids := range [][]string{nil, {"keyed", "plain"}} {
+			got, skips := Select(cat, st, Request{IDs: ids, Kind: "agent", HasSecret: func(name string) bool { return tc.stored && name == "k1" }}, nil, fakeNow())
+			if !equalStrings(idsOf(got), tc.wantIDs) {
+				t.Fatalf("stored=%v ids=%v: got %v, skips %v", tc.stored, ids, idsOf(got), skips)
+			}
+			if !tc.stored && (len(skips) != 1 || skips[0].Reason != "missing secret k1") {
+				t.Fatalf("ids=%v: skips %v", ids, skips)
+			}
+		}
 	}
 }
 

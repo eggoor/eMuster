@@ -2,6 +2,7 @@ package config
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -93,6 +94,25 @@ func (p Provider) TimeoutDuration() time.Duration {
 		return 15 * time.Minute
 	}
 	return 45 * time.Minute
+}
+
+// SecretNames returns, sorted, the names of the secrets the provider cannot run
+// without: api.secret of an API provider, "secret:<name>" env values of an agent.
+func (p Provider) SecretNames() []string {
+	if p.Kind == "api" {
+		if p.API == nil || p.API.Secret == "" {
+			return nil
+		}
+		return []string{p.API.Secret}
+	}
+	var names []string
+	for _, v := range p.Env {
+		if name, ok := strings.CutPrefix(v, "secret:"); ok && name != "" {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // Get returns the provider with the given id.

@@ -21,7 +21,8 @@ This prints a JSON array. Each element has:
 - `capabilities` — tags such as `code`, `review`, `docs`, `text`, `long-context`.
 - `cost` — `free` or `paid`.
 - `data_policy` — `no-training`, `may-log`, `trains` or `unknown`.
-- `availability` — `available`, `disabled until <time>: <reason>`, or `missing <exe>`.
+- `availability` — `available`, `disabled until <time>: <reason>`, `missing <exe>`, or
+  `missing secret <name>`.
 - `description` — optional human-readable description.
 
 Choose only providers whose `availability` is `available`. Use `emuster check [ids...]`
