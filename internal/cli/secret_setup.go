@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/eggoor/eMuster/internal/api"
@@ -121,8 +123,10 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 	})
 	reader := bufio.NewReader(stdin)
 	var results []wizardResult
+	var hidden []string
+	quit := false // the rest is only searched for disabled providers
 	for _, p := range providers {
-		if p.Kind != "api" || p.API == nil || p.API.Secret == "" || disabled[p.ID] {
+		if p.Kind != "api" || p.API == nil || p.API.Secret == "" {
 			continue
 		}
 		if len(allowed) > 0 && !allowed[p.ID] {
@@ -137,9 +141,18 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 		if _, err := sec.Get(p.API.Secret); err == nil {
 			continue
 		}
+		// Naming a provider with --only brings back one declined with d.
+		if disabled[p.ID] && !allowed[p.ID] {
+			hidden = append(hidden, p.ID)
+			continue
+		}
+		if quit {
+			continue
+		}
+		page := keyPage(p)
 		fmt.Fprintf(stderr, "\n%s — %s (%s/%s/order %d)\n", p.ID, p.Description, p.Cost, p.DataPolicy, p.Order)
-		if p.API.KeysURL != "" {
-			fmt.Fprintf(stderr, "key: %s\n", p.API.KeysURL)
+		if page != "" {
+			fmt.Fprintf(stderr, "key: %s\n", page)
 		}
 		choice := "p"
 		if !noBrowser {
@@ -149,12 +162,14 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 		}
 		line, readErr := reader.ReadString('\n')
 		if readErr != nil && len(line) == 0 {
-			break
+			quit = true
+			continue
 		}
 		choice = strings.ToLower(strings.TrimSpace(line))
 		if choice == "q" {
 			results = append(results, wizardResult{ID: p.ID, Status: "quit"})
-			break
+			quit = true
+			continue
 		}
 		if choice == "s" || choice == "" {
 			results = append(results, wizardResult{ID: p.ID, Status: "skipped"})
@@ -170,9 +185,9 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 			continue
 		}
 		if choice == "o" && !noBrowser {
-			if p.API.KeysURL == "" {
+			if page == "" {
 				fmt.Fprintln(stderr, "no key URL is configured; paste the key when ready")
-			} else if err := d.openURL(p.API.KeysURL); err != nil {
+			} else if err := d.openURL(page); err != nil {
 				fmt.Fprintf(stderr, "opening browser failed: %v\n", err)
 			}
 			fmt.Fprintln(stderr, "Paste the key, then press Enter:")
@@ -218,10 +233,49 @@ func runSecretWizard(args []string, g globalOptions, d deps, stdin io.Reader, st
 			results = append(results, wizardResult{ID: p.ID, Status: "verified"})
 		}
 	}
+	if len(hidden) > 0 {
+		fmt.Fprintf(stderr, "\nnot shown because you disabled them: %s\n", strings.Join(hidden, ", "))
+		fmt.Fprintln(stderr, "to set one up anyway, run: emuster secret wizard --only ID")
+	}
 	if g.JSON {
 		return writeJSON(stdout, stderr, results)
 	}
 	return exitOK
+}
+
+// builtinAPIs holds the API providers of the built-in catalog by id.
+var builtinAPIs = sync.OnceValue(func() map[string]config.APISpec {
+	m := map[string]config.APISpec{}
+	for _, p := range config.Example().Providers {
+		if p.API != nil {
+			m[p.ID] = *p.API
+		}
+	}
+	return m
+})
+
+// keyPage returns the page where the key of p is created: the configured one,
+// else the one in the built-in catalog, because a providers.json written by an
+// older version lacks the pages added since. The built-in page counts only for
+// the same API host, so a key made for one service is not sent to another.
+func keyPage(p config.Provider) string {
+	if p.API == nil || p.API.Secret == "" {
+		return ""
+	}
+	if p.API.KeysURL != "" {
+		return p.API.KeysURL
+	}
+	b, ok := builtinAPIs()[p.ID]
+	if !ok || !sameHost(p.API.BaseURL, b.BaseURL) {
+		return ""
+	}
+	return b.KeysURL
+}
+
+func sameHost(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && ua.Host != "" && strings.EqualFold(ua.Host, ub.Host)
 }
 
 func providerTier(p config.Provider) string {
@@ -440,10 +494,7 @@ func runSecretMissing(args []string, g globalOptions, d deps, stdin io.Reader, s
 		if maxOrder >= 0 && p.Order > maxOrder {
 			continue
 		}
-		keysURL := ""
-		if p.API != nil {
-			keysURL = p.API.KeysURL
-		}
+		keysURL := keyPage(p)
 		for _, name := range p.SecretNames() {
 			if _, err := sec.Get(name); err == nil {
 				continue

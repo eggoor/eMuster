@@ -300,8 +300,8 @@ func checkSecrets(sec secret.Store, p config.Provider) (checkItem, bool) {
 			continue
 		}
 		detail := fmt.Sprintf("secret %q not set; run: emuster secret set %s", name, name)
-		if p.API != nil && p.API.KeysURL != "" {
-			detail += " (" + p.API.KeysURL + ")"
+		if page := keyPage(p); page != "" {
+			detail += " (" + page + ")"
 		}
 		return checkItem{ID: p.ID, Result: "missing-secret", Detail: detail}, true
 	}

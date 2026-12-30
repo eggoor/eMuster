@@ -595,6 +595,20 @@ func TestConvert_KeysURL(t *testing.T) {
 	}
 }
 
+// The wizard reads the generated catalog, not recommendedKeyURLs, so a page
+// added to the map without regenerating the catalog never reaches the user.
+func TestExampleHasRecommendedKeyURLs(t *testing.T) {
+	for _, p := range config.Example().Providers {
+		want, ok := recommendedKeyURLs[p.ID]
+		if !ok || p.API == nil || p.API.Secret == "" {
+			continue
+		}
+		if p.API.KeysURL != want {
+			t.Errorf("%s: keys_url=%q in example_providers.json, want %q; regenerate it", p.ID, p.API.KeysURL, want)
+		}
+	}
+}
+
 func TestConvert_Secrets(t *testing.T) {
 	tests := []struct {
 		name string

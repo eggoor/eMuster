@@ -25,7 +25,8 @@
       "api": {
         "base_url": "https://aihubmix.com/v1",
         "model": "auto",
-        "secret": "aihubmix"
+        "secret": "aihubmix",
+        "keys_url": "https://console.aihubmix.com/token"
       }
     },
     {
@@ -39,7 +40,8 @@
       "api": {
         "base_url": "https://api.aionlabs.ai/v1",
         "model": "auto",
-        "secret": "aion-labs"
+        "secret": "aion-labs",
+        "keys_url": "https://api.aionlabs.ai/app/api-keys/"
       }
     },
     {
@@ -53,7 +55,8 @@
       "api": {
         "base_url": "https://developer.amd.com.cn/radeon/api/v1",
         "model": "auto",
-        "secret": "amd-radeon-cloud"
+        "secret": "amd-radeon-cloud",
+        "keys_url": "https://notebooks.amd.com/tokenlab"
       }
     },
     {
@@ -67,7 +70,8 @@
       "api": {
         "base_url": "https://api.anyapi.ai/v1",
         "model": "auto",
-        "secret": "anyapi"
+        "secret": "anyapi",
+        "keys_url": "https://dash.anyapi.ai/?page=api-keys"
       }
     },
     {
@@ -81,7 +85,8 @@
       "api": {
         "base_url": "https://api.axforge.ai/v1",
         "model": "auto",
-        "secret": "axforge"
+        "secret": "axforge",
+        "keys_url": "https://axforge.ai/"
       }
     },
     {
@@ -95,7 +100,8 @@
       "api": {
         "base_url": "https://api.bazaarlink.ai/v1",
         "model": "auto",
-        "secret": "bazaarlink"
+        "secret": "bazaarlink",
+        "keys_url": "https://bazaarlink.ai/keys"
       }
     },
     {
@@ -124,7 +130,8 @@
       "api": {
         "base_url": "https://api.bf16.ai/v1",
         "model": "auto",
-        "secret": "bf16"
+        "secret": "bf16",
+        "keys_url": "https://bf16.ai/dashboard/keys"
       }
     },
     {
@@ -151,7 +158,8 @@
       "api": {
         "base_url": "https://api.bytez.com/models/v2/openai/v1",
         "model": "auto",
-        "secret": "bytez"
+        "secret": "bytez",
+        "keys_url": "https://bytez.com/api/key"
       }
     },
     {
@@ -195,7 +203,8 @@
       "api": {
         "base_url": "https://inference.dahl.global/v1",
         "model": "auto",
-        "secret": "dahl-inference"
+        "secret": "dahl-inference",
+        "keys_url": "https://inference.dahl.global/account#keys"
       }
     },
     {
@@ -209,7 +218,8 @@
       "api": {
         "base_url": "https://freeinference.org/v1",
         "model": "auto",
-        "secret": "freeinference"
+        "secret": "freeinference",
+        "keys_url": "https://freeinference.org/dashboard/keys"
       }
     },
     {
@@ -223,7 +233,8 @@
       "api": {
         "base_url": "https://proxy.gonkabroker.com/v1",
         "model": "auto",
-        "secret": "gonka-broker"
+        "secret": "gonka-broker",
+        "keys_url": "https://app.gonkabroker.com/api-keys"
       }
     },
     {
@@ -267,7 +278,8 @@
       "api": {
         "base_url": "https://spark-api-open.xf-yun.com/v1/chat/completions",
         "model": "auto",
-        "secret": "iflytek-spark-lite"
+        "secret": "iflytek-spark-lite",
+        "keys_url": "https://console.xfyun.cn/services/cbm"
       }
     },
     {
@@ -281,7 +293,8 @@
       "api": {
         "base_url": "https://api.inceptionlabs.ai/v1",
         "model": "auto",
-        "secret": "inception-labs"
+        "secret": "inception-labs",
+        "keys_url": "https://www.inceptionlabs.ai/"
       }
     },
     {
@@ -295,7 +308,8 @@
       "api": {
         "base_url": "https://api.inferbase.ai/v1",
         "model": "auto",
-        "secret": "inferbase"
+        "secret": "inferbase",
+        "keys_url": "https://inferbase.ai/api-keys"
       }
     },
     {
@@ -309,7 +323,8 @@
       "api": {
         "base_url": "https://api.kado.so/v1",
         "model": "auto",
-        "secret": "kado"
+        "secret": "kado",
+        "keys_url": "https://kado.so/dashboard/keys"
       }
     },
     {
@@ -338,7 +353,8 @@
       "api": {
         "base_url": "https://api.kiosapi.id/v1",
         "model": "auto",
-        "secret": "kiosapi-id"
+        "secret": "kiosapi-id",
+        "keys_url": "https://kiosapi.id/dashboard/keys"
       }
     },
     {
@@ -352,7 +368,8 @@
       "api": {
         "base_url": "https://raon-api.krafton.ai/v1",
         "model": "auto",
-        "secret": "krafton-raon"
+        "secret": "krafton-raon",
+        "keys_url": "https://raon-console.krafton.ai/api-keys"
       }
     },
     {
@@ -366,7 +383,8 @@
       "api": {
         "base_url": "https://api.liquid.ai/openai/v1",
         "model": "auto",
-        "secret": "liquid-ai"
+        "secret": "liquid-ai",
+        "keys_url": "https://console.liquid.ai/dashboard/api-keys"
       }
     },
     {
@@ -380,7 +398,8 @@
       "api": {
         "base_url": "https://api.llm.kiwi/v1",
         "model": "auto",
-        "secret": "llm-kiwi"
+        "secret": "llm-kiwi",
+        "keys_url": "https://llm.kiwi/api-keys"
       }
     },
     {
@@ -408,7 +427,8 @@
       "api": {
         "base_url": "https://mixlayer.ai/v1",
         "model": "auto",
-        "secret": "mixlayer"
+        "secret": "mixlayer",
+        "keys_url": "https://console.mixlayer.com/api-keys"
       }
     },
     {
@@ -422,7 +442,8 @@
       "api": {
         "base_url": "https://api.moark.com/v1",
         "model": "auto",
-        "secret": "moark"
+        "secret": "moark",
+        "keys_url": "https://moark.com/dashboard/tokens"
       }
     },
     {
@@ -436,7 +457,8 @@
       "api": {
         "base_url": "https://api-inference.modelscope.cn/v1",
         "model": "MedAIBase/AntAngelMed",
-        "secret": "modelscope"
+        "secret": "modelscope",
+        "keys_url": "https://www.modelscope.ai/my/settings/token"
       }
     },
     {
@@ -450,7 +472,8 @@
       "api": {
         "base_url": "https://api.munito.ai/inference/v1",
         "model": "auto",
-        "secret": "munito"
+        "secret": "munito",
+        "keys_url": "https://console.munito.ai/keys"
       }
     },
     {
@@ -464,7 +487,8 @@
       "api": {
         "base_url": "https://inference-api.nousresearch.com/v1",
         "model": "auto",
-        "secret": "nous-portal"
+        "secret": "nous-portal",
+        "keys_url": "https://portal.nousresearch.com/orgs/"
       }
     },
     {
@@ -478,7 +502,8 @@
       "api": {
         "base_url": "https://aiapi-pro.com/v1",
         "model": "auto",
-        "secret": "novai"
+        "secret": "novai",
+        "keys_url": "https://aiapi-pro.com/dashboard"
       }
     },
     {
@@ -507,7 +532,8 @@
       "api": {
         "base_url": "https://inference.api.nscale.com/v1",
         "model": "auto",
-        "secret": "nscale"
+        "secret": "nscale",
+        "keys_url": "https://www.nscale.com"
       }
     },
     {
@@ -566,7 +592,8 @@
       "api": {
         "base_url": "https://api.opentyphoon.ai/v1",
         "model": "auto",
-        "secret": "opentyphoon"
+        "secret": "opentyphoon",
+        "keys_url": "https://playground.opentyphoon.ai/"
       }
     },
     {
@@ -580,7 +607,8 @@
       "api": {
         "base_url": "https://api.orcarouter.ai/v1",
         "model": "deepseek/deepseek-v4.1-flash-1214-free",
-        "secret": "orcarouter"
+        "secret": "orcarouter",
+        "keys_url": "https://www.orcarouter.ai/console/token"
       }
     },
     {
@@ -607,7 +635,8 @@
       "api": {
         "base_url": "https://api.plugsky.com/v1",
         "model": "auto",
-        "secret": "plugsky"
+        "secret": "plugsky",
+        "keys_url": "https://plugsky.com/dashboard#keys"
       }
     },
     {
@@ -621,7 +650,8 @@
       "api": {
         "base_url": "https://api.publicai.co/v1",
         "model": "auto",
-        "secret": "public-ai"
+        "secret": "public-ai",
+        "keys_url": "https://platform.publicai.co/settings/api-keys"
       }
     },
     {
@@ -635,7 +665,8 @@
       "api": {
         "base_url": "https://api.regolo.ai/v1",
         "model": "auto",
-        "secret": "regolo-ai"
+        "secret": "regolo-ai",
+        "keys_url": "https://regolo.ai/"
       }
     },
     {
@@ -650,7 +681,7 @@
         "base_url": "https://router.requesty.ai/v1",
         "model": "auto",
         "secret": "requesty",
-        "keys_url": "https://app.requesty.ai"
+        "keys_url": "https://app.requesty.ai/api-keys"
       }
     },
     {
@@ -664,7 +695,8 @@
       "api": {
         "base_url": "https://api.routeway.ai/v1",
         "model": "auto",
-        "secret": "routeway"
+        "secret": "routeway",
+        "keys_url": "https://routeway.ai/dashboard/api-keys"
       }
     },
     {
@@ -678,7 +710,8 @@
       "api": {
         "base_url": "https://api.ai.sakura.ad.jp",
         "model": "auto",
-        "secret": "sakura-ai-engine"
+        "secret": "sakura-ai-engine",
+        "keys_url": "https://secure.sakura.ad.jp/ai/"
       }
     },
     {
@@ -722,7 +755,8 @@
       "api": {
         "base_url": "https://synap402.com/v1",
         "model": "auto",
-        "secret": "synap"
+        "secret": "synap",
+        "keys_url": "https://synap402.com/ai/account.html#keys"
       }
     },
     {
@@ -736,7 +770,8 @@
       "api": {
         "base_url": "https://tokenhub-intl.tencentcloudmaas.com/v1",
         "model": "auto",
-        "secret": "tencent-cloud-tokenhub"
+        "secret": "tencent-cloud-tokenhub",
+        "keys_url": "https://console.tencentcloud.com/tokenhub/apikey"
       }
     },
     {
@@ -750,7 +785,8 @@
       "api": {
         "base_url": "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1",
         "model": "auto",
-        "secret": "tinker"
+        "secret": "tinker",
+        "keys_url": "https://tinker.thinkingmachines.ai/keys"
       }
     },
     {
@@ -807,7 +843,8 @@
       "api": {
         "base_url": "https://api.z.ai/api/paas/v4",
         "model": "auto",
-        "secret": "zhipu"
+        "secret": "zhipu",
+        "keys_url": "https://z.ai/manage-apikey/apikey-list"
       }
     },
     {
@@ -821,7 +858,8 @@
       "api": {
         "base_url": "https://zro.moonmath.ai/v1",
         "model": "auto",
-        "secret": "zro"
+        "secret": "zro",
+        "keys_url": "https://zro.moonmath.ai/api-keys"
       }
     }
   ],

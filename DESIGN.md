@@ -184,6 +184,9 @@ entries with `cat` llm, `openai_compatible` true and a `base_url`, and maps them
   `"auto"`.
 - `api.secret`: the provider's final id, or none when the text says no key is needed
   ("no key", "without an API key", "anonymous").
+- `api.keys_url`: the page in genexample's `recommendedKeyURLs`, where an empty one means
+  that no page is known; else the provider's own URL. A test fails when the generated
+  file lacks a recommended page.
 - Base URLs with placeholders such as `{account_id}` are skipped with a warning.
   Duplicate ids: the best tier keeps the id, a different offer becomes `<id>-<tier>`,
   identical duplicates are dropped.
@@ -545,9 +548,12 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   `GET /models`; `emuster secret where NAME` reports where a key was found, never its
   value. `emuster secret wizard [--free-only] [--tier TIER] [--no-browser] [--only IDS]` walks through
   missing API keys with free providers first, optionally filters by catalog tier or IDs,
-  opens each configured `keys_url` on request, stores the pasted key, and verifies it.
+  opens each provider's `keys_url` on request, stores the pasted key, and verifies it.
   Providers declined with `d` are excluded in later runs
-  using `secret-wizard-disabled.json` in the state directory.
+  using `secret-wizard-disabled.json` in the state directory; the wizard names them at
+  the end, and `--only` with their ID shows them again. The wizard, `secret missing` and
+  `check` take a `keys_url` that the user's entry lacks from the built-in catalog, if
+  both use the same API host (setup's merge does not change existing entries).
   `emuster secret export [--all] [--force] [--dry-run] [--passphrase-file PATH] FILE [NAME...]`
   and `emuster secret import (--from-env | --dotenv PATH | --file PATH) [--dry-run]
   [--overwrite] [--passphrase-file PATH]` write and read the encrypted bundle
