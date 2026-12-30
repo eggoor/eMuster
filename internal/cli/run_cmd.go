@@ -54,6 +54,7 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 	var caps string
 	var allowPaid bool
 	var allowTraining bool
+	var by string
 	var jobName string
 	var timeoutStr string
 	fs.StringVar(&providerFlag, "provider", "", "comma-separated provider `IDS`, tried in order")
@@ -63,7 +64,8 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 	fs.StringVar(&kind, "kind", "", "`KIND` of job: agent (changes files, needs --repo) or api (text only)")
 	fs.StringVar(&caps, "cap", "", "only providers with all these `CAPS`, e.g. code,review")
 	fs.BoolVar(&allowPaid, "allow-paid", false, "also allow paid providers")
-	fs.BoolVar(&allowTraining, "allow-training", false, "also allow providers that train on your data")
+	fs.BoolVar(&allowTraining, "allow-training", true, "use providers that train on your data; --allow-training=false leaves them out")
+	fs.StringVar(&by, "by", "", "`WHO` may do the job: agent (only agent CLIs) or api (only API providers); both if not given")
 	fs.StringVar(&jobName, "job", "", "job `NAME` (added to the job id)")
 	fs.StringVar(&timeoutStr, "timeout", "", "provider timeout as a Go `DURATION`, e.g. 30m")
 	if err := parseFlags(fs, args); err != nil {
@@ -98,6 +100,14 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 		fmt.Fprintln(stderr, "run: --repo is required for agent jobs")
 		return exitUsage
 	}
+	if by != "" && by != "agent" && by != "api" {
+		fmt.Fprintln(stderr, "run: --by must be agent or api")
+		return exitUsage
+	}
+	if by == "agent" && kind == "api" {
+		fmt.Fprintln(stderr, "run: --by agent needs an agent job (--repo)")
+		return exitUsage
+	}
 	timeout, err := parseDurationFlag(timeoutStr)
 	if err != nil {
 		fmt.Fprintln(stderr, "run:", err)
@@ -127,6 +137,20 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
+	cwd, _ := os.Getwd()
+	parent, nested := parentJob(dirs, d.now(), cwd, repo)
+	level := 1
+	if nested {
+		if level = parent.level() + 1; level > maxLevel {
+			fmt.Fprintf(stderr, "run: job %s was itself started from inside a job; jobs can be nested only %d deep\n", parent.ID, maxLevel)
+			return exitError
+		}
+		if by == "agent" {
+			fmt.Fprintf(stderr, "run: inside a job (%s) only API providers can be used, not --by agent\n", parent.ID)
+			return exitUsage
+		}
+		by = "api"
+	}
 	cat, ok := loadCatalog(dirs, g, d, stdin, stderr)
 	if !ok {
 		return exitError
@@ -141,11 +165,15 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 	sec := d.newSecret(cat.Secrets, dirs.UserConfig, os.Getenv)
 
 	req := dispatch.Request{
-		Kind:          kind,
-		Capabilities:  splitCSV(caps),
-		AllowPaid:     allowPaid,
-		AllowTraining: allowTraining,
-		HasSecret:     func(name string) bool { _, err := sec.Get(name); return err == nil },
+		Kind:           kind,
+		Capabilities:   splitCSV(caps),
+		AllowPaid:      allowPaid,
+		AllowTraining:  allowTraining,
+		By:             by,
+		Nested:         nested,
+		ForbidPaid:     nested && !parent.AllowPaid,
+		ForbidTraining: nested && !parent.AllowTraining,
+		HasSecret:      func(name string) bool { _, err := sec.Get(name); return err == nil },
 	}
 	if !auto {
 		req.IDs = splitCSV(providerFlag)
@@ -167,13 +195,17 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 	}
 
 	meta := jobMeta{
-		ID:        jobID,
-		CreatedAt: now.Format(time.RFC3339),
-		Kind:      kind,
-		Repo:      repo,
-		Status:    "running",
-		BriefPath: jobBriefPath,
-		ExitCode:  exitError,
+		ID:            jobID,
+		CreatedAt:     now.Format(time.RFC3339),
+		Kind:          kind,
+		Repo:          repo,
+		Status:        "running",
+		BriefPath:     jobBriefPath,
+		ExitCode:      exitError,
+		Parent:        parent.ID,
+		Level:         level,
+		AllowPaid:     allowPaid && !req.ForbidPaid,
+		AllowTraining: allowTraining && !req.ForbidTraining,
 	}
 	if err := saveJobMeta(jobDir, meta); err != nil {
 		fmt.Fprintln(stderr, err)
@@ -204,10 +236,21 @@ func runRun(args []string, g globalOptions, d deps, stdin io.Reader, stdout, std
 		})
 	}
 
+	if auto {
+		candidates = reserve(store, candidates, jobID, timeout, d.now)
+		// The attempt itself ends the booking; this is for a job that fails before.
+		first := candidates[0].ID
+		defer func() {
+			_ = store.Update(func(f *state.File) error {
+				f.Finish(first, jobID, d.now())
+				return nil
+			})
+		}()
+	}
 	start := d.now()
 	var result runJSONResult
 	if kind == "agent" {
-		result = runAgentJob(context.Background(), d, sec, store, candidates, repo, jobDir, jobBriefPath, timeout, now)
+		result = runAgentJob(context.Background(), d, sec, store, candidates, repo, jobDir, jobBriefPath, timeout, jobEnv(dirs, jobID))
 	} else {
 		result = runAPIJob(context.Background(), d, sec, store, candidates, jobDir, jobBriefPath, timeout, now)
 	}
@@ -265,7 +308,7 @@ func emitRunResult(g globalOptions, stdout, stderr io.Writer, r runJSONResult) i
 	return r.ExitCode
 }
 
-func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Store, candidates []config.Provider, repo, jobDir, briefPath string, timeoutOverride time.Duration, now time.Time) runJSONResult {
+func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Store, candidates []config.Provider, repo, jobDir, briefPath string, timeoutOverride time.Duration, env []string) runJSONResult {
 	// Create workspace once? Spec: "agent jobs need --repo: `workspace.Create(repo, jobDir, opts)`, then `dispatch.Run`..."
 	// "before falling back to the next provider, if `Changes()` is non-empty stop and report the partial changes..."
 	// So one workspace, reused; if a provider leaves changes, stop.
@@ -282,7 +325,7 @@ func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Sto
 	limitedOnly := true
 	anyAttempt := false
 
-	attempts, runErr := dispatch.Run(ctx, candidates, func(p config.Provider) (limits.Outcome, error) {
+	attempts, runErr := dispatch.Run(ctx, candidates, tracked(store, filepath.Base(jobDir), timeoutOverride, d.now, func(p config.Provider) (limits.Outcome, error) {
 		tried = append(tried, p.ID)
 		anyAttempt = true
 		var outcome limits.Outcome
@@ -295,7 +338,7 @@ func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Sto
 				pp.Timeout = timeoutOverride.String()
 			}
 			var res agent.Result
-			res, err = d.runAgent(ctx, pp, jobWorkspaceDir(jobDir), briefPath, logPath, sec, nil)
+			res, err = d.runAgent(ctx, pp, jobWorkspaceDir(jobDir), briefPath, logPath, sec, env)
 			outcome = res.Outcome
 			if err == nil && res.ExitCode == 0 && (outcome.Kind == limits.KindLimit || outcome.Kind == limits.KindLogin) {
 				changes, cerr := ws.Changes()
@@ -332,7 +375,7 @@ func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Sto
 			}
 		}
 		return outcome, err
-	}, store, d.now)
+	}), store, d.now)
 	_ = attempts
 
 	// Recompute limitedOnly from attempts
@@ -411,6 +454,51 @@ func runAgentJob(ctx context.Context, d deps, sec secret.Store, store *state.Sto
 	return runJSONResult{Status: "failed", Provider: provider, Providers: tried, Reason: reason, ExitCode: exitFailed, Duration: formatDuration(dur)}
 }
 
+// reserve orders automatically chosen candidates so that providers which other
+// jobs use come later, and books the first for this job. Both happen in one
+// update of the state, so that jobs started at the same moment see each other.
+func reserve(store *state.Store, candidates []config.Provider, jobID string, timeout time.Duration, now func() time.Time) []config.Provider {
+	_ = store.Update(func(f *state.File) error {
+		at := now()
+		candidates = dispatch.Spread(candidates, *f, at)
+		f.Start(candidates[0].ID, jobID, at.Add(attemptLimit(candidates[0], timeout)))
+		return nil
+	})
+	return candidates
+}
+
+// tracked wraps an attempt so that the provider counts as busy while it lasts.
+func tracked(store *state.Store, jobID string, timeout time.Duration, now func() time.Time, attempt func(config.Provider) (limits.Outcome, error)) func(config.Provider) (limits.Outcome, error) {
+	return func(p config.Provider) (limits.Outcome, error) {
+		_ = store.Update(func(f *state.File) error {
+			at := now()
+			f.Start(p.ID, jobID, at.Add(attemptLimit(p, timeout)))
+			return nil
+		})
+		defer func() {
+			_ = store.Update(func(f *state.File) error {
+				f.Finish(p.ID, jobID, now())
+				return nil
+			})
+		}()
+		return attempt(p)
+	}
+}
+
+// attemptLimit returns the longest time that a provider can work on a job.
+func attemptLimit(p config.Provider, timeout time.Duration) time.Duration {
+	if timeout > 0 {
+		return timeout
+	}
+	limit := p.TimeoutDuration()
+	// An API provider's own timeout is for one request, but it gets as long for
+	// an agent job as an agent CLI.
+	if agentLimit := (config.Provider{Kind: "agent"}).TimeoutDuration(); limit < agentLimit {
+		limit = agentLimit
+	}
+	return limit
+}
+
 // changedPaths lists the files that differ from the start of the job.
 func changedPaths(ws *workspace.Job) ([]string, error) {
 	changes, err := ws.Changes()
@@ -431,7 +519,7 @@ func runAPIJob(ctx context.Context, d deps, sec secret.Store, store *state.Store
 	var modelUsed string
 	var cutOff string
 
-	attempts, runErr := dispatch.Run(ctx, candidates, func(p config.Provider) (limits.Outcome, error) {
+	attempts, runErr := dispatch.Run(ctx, candidates, tracked(store, filepath.Base(jobDir), timeoutOverride, d.now, func(p config.Provider) (limits.Outcome, error) {
 		tried = append(tried, p.ID)
 		timeout := p.TimeoutDuration()
 		if timeoutOverride > 0 {
@@ -457,7 +545,7 @@ func runAPIJob(ctx context.Context, d deps, sec secret.Store, store *state.Store
 			return limits.Outcome{Kind: limits.KindOther, Reason: "write response: " + err.Error()}, err
 		}
 		return limits.Outcome{Kind: limits.KindOK}, nil
-	}, store, d.now)
+	}), store, d.now)
 	_ = runErr
 
 	// determine result

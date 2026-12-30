@@ -271,7 +271,7 @@ func TestConvert_NormalizationAndShape(t *testing.T) {
 	if a.Description != "Alpha: A free" {
 		t.Fatalf("description=%q", a.Description)
 	}
-	if len(a.Capabilities) != 2 || a.Capabilities[0] != "text" || a.Capabilities[1] != "review" {
+	if strings.Join(a.Capabilities, ",") != "code,review,text" {
 		t.Fatalf("capabilities=%v", a.Capabilities)
 	}
 	if a.API == nil || a.API.BaseURL != "https://a.test/v1" {
@@ -605,6 +605,24 @@ func TestExampleHasRecommendedKeyURLs(t *testing.T) {
 		}
 		if p.API.KeysURL != want {
 			t.Errorf("%s: keys_url=%q in example_providers.json, want %q; regenerate it", p.ID, p.API.KeysURL, want)
+		}
+	}
+}
+
+func TestExampleHasCapabilities(t *testing.T) {
+	for _, p := range config.Example().Providers {
+		if got, want := strings.Join(p.Capabilities, ","), strings.Join(capabilitiesFor(p.ID), ","); got != want {
+			t.Errorf("%s: capabilities %s in example_providers.json, want %s; regenerate it", p.ID, got, want)
+		}
+	}
+}
+
+func TestCapabilitiesFor(t *testing.T) {
+	notForCode["weak"] = true
+	defer delete(notForCode, "weak")
+	for id, want := range map[string]string{"weak": "review,text", "other": "code,review,text"} {
+		if got := strings.Join(capabilitiesFor(id), ","); got != want {
+			t.Errorf("%s: %s, want %s", id, got, want)
 		}
 	}
 }

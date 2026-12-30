@@ -88,8 +88,8 @@ COMMAND` or `emuster COMMAND --help` lists a command's flags.
    every provider that is set up, like `emuster check --deep` (`--no-check` leaves that
    out). Commands that find no `providers.json` offer to run setup. If `providers.json`
    already exists, setup asks whether to **merge** the built-in catalog into it (add
-   the providers it lacks, keep everything else; the default), **overwrite** it (the
-   old file is kept as `providers.json.bak-<time>`) or **skip** it (leave it as it is);
+   the providers it lacks, update defaults you have not changed, keep everything else;
+   the default), **overwrite** it (the old file is kept as `providers.json.bak-<time>`) or **skip** it (leave it as it is);
    `--merge`, `--overwrite` or `--skip-config` answers in advance, `--dry-run` only
    reports what it would do.
 2. Edit your `providers.json` to match the providers you have (see
@@ -127,7 +127,8 @@ COMMAND` or `emuster COMMAND --help` lists a command's flags.
    refused (`--force` overrides) with exit code 6; on rejection, send a correction
    brief as a new job.
 
-Other job commands: `emuster jobs`, `emuster show JOB`,
+Other job commands: `emuster jobs` (jobs started from inside another job are listed under
+it), `emuster show JOB`,
 `emuster clean [JOB | --older-than D]` (with no arguments it removes only finished jobs:
 taken ones, API jobs, and agent jobs that left no changes; it keeps and lists running
 jobs and changes not yet taken). Global flags (before or after the command):
@@ -143,9 +144,11 @@ adding providers, see [docs/providers.md](docs/providers.md).
 [examples/thrifty-mode.md](examples/thrifty-mode.md) is a ready-made instruction block
 for the expensive agent you talk to. When you ask it to be thrifty, it splits your
 request into small subtasks, hands them to free providers through eMuster, and keeps
-planning, review and integration for itself. It keeps eMuster's guardrails: no paid or
-training providers without your approval, every result reviewed before `emuster take`,
-no commits.
+planning, review and integration for itself. For a large request it can work on three
+levels: agent CLIs each lead one part, and API providers write the code for them (see
+[Three levels](docs/orchestrators.md#three-levels)). It keeps eMuster's guardrails: no
+paid providers without your approval, every result reviewed before `emuster take`, no
+commits.
 
 Add the file's contents to the instructions your agent loads in every session, for
 example:
@@ -161,7 +164,7 @@ or to a project's `AGENTS.md` / `CLAUDE.md` to enable it for one repository only
 say "be thrifty" (or "save tokens", "delegate") in a request. The agent needs a shell
 on the machine where eMuster is installed. Agents eMuster runs as workers may read the
 same global file (OpenCode reads `~/.claude/CLAUDE.md`), so the example tells them
-never to delegate from inside an eMuster job.
+not to delegate from inside an eMuster job unless their brief makes them lead a part.
 
 ## Configuration
 
@@ -192,7 +195,7 @@ A generated entry looks like this:
   "id": "groq",
   "kind": "api",
   "description": "Groq: Free plan with per-model limits, e.g. openai/gpt-oss-120b: 10 RPM, 100 RPD, 8K TPM, 200K TPD",
-  "capabilities": ["text", "review"],
+  "capabilities": ["code", "review", "text"],
   "order": 200,
   "cost": "free",
   "data_policy": "unknown",
@@ -201,10 +204,11 @@ A generated entry looks like this:
 ```
 
 Edit the file freely afterwards. A later `emuster setup` asks before it changes the file:
-a merge only adds built-in providers whose id the file lacks and leaves your entries,
-unknown fields and `secrets` as they are (to keep a built-in provider out, leave
-`{"id": "x", "remove": true}` in its place); an overwrite saves the old file next to it
-first.
+a merge adds the built-in providers whose id the file lacks (to keep one out, leave
+`{"id": "x", "remove": true}` in its place) and updates entries that still have a built-in
+default which changed since: `capabilities` of API providers, `cost` and `data_policy` of
+`codex` and `copilot`. What you changed, unknown fields and `secrets` stay as they are. An
+overwrite saves the old file next to it first.
 
 ### Provider fields
 
@@ -214,11 +218,12 @@ first.
 - `description`: free text shown in listings.
 - `capabilities`: free-form lowercase tags; well-known ones are `code`, `review`,
   `docs`, `text`, `long-context`. `code` on an API provider lets `--auto` give it jobs
-  that change files, which sends it files of the repository.
+  that change files, which sends it files of the repository. All built-in API providers
+  have it; remove it from those that must not get your code or do such jobs badly.
 - `strength`: 1..5 (default 3); `order`: integer, lower is preferred (default 100).
 - `cost`: `free` or `paid` (default `paid`). `data_policy`: `no-training`, `may-log`,
-  `trains` or `unknown` (default `unknown`). An unknown provider is never used by
-  `--auto` without `--allow-paid` / `--allow-training`.
+  `trains` or `unknown` (default `unknown`). See [Limits, costs and
+  state](#limits-costs-and-state) for what they do.
 - `timeout`: Go duration; default `45m` for agents (one job), `15m` for APIs (one request).
 - `limit_patterns`, `login_patterns`: case-insensitive Go regular expressions added to
   the built-in rate-limit and login patterns.
@@ -346,8 +351,14 @@ and are reported.
 `emuster list` shows `available`, `disabled until <t>: <reason>`, `missing <exe>` or
 `missing secret <name>`. To use a disabled provider again before that time, for example
 after logging in, run `emuster check --deep ID`: if it passes, the provider is enabled.
-Providers marked `cost: "paid"` are only selected with `--allow-paid`; providers whose
-`data_policy` is `trains` are only selected with `--allow-training`.
+Providers marked `cost: "paid"` are only selected with `--allow-paid`. Providers whose
+`data_policy` is `trains` may use your briefs and code for training; they are used unless
+you pass `--allow-training=false`. `codex` and `copilot` count as `free` because they come
+with some free use. If you have a paid plan there and want to be asked first, set their
+`cost` to `paid` in your `providers.json`.
+
+With `--auto`, jobs that run at the same time are spread over the providers: one that
+another job is using comes after the idle ones of the same kind and cost.
 
 ## Safety notes
 

@@ -677,3 +677,28 @@ func timePtrString(p *time.Time) string {
 	}
 	return p.UTC().Format(time.RFC3339Nano)
 }
+
+func TestRunningJobs(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	var f File
+	f.Start("p", "job1", now.Add(time.Minute))
+	f.Start("p", "job2", now.Add(time.Hour))
+	f.Start("p", "job1", now.Add(2*time.Minute)) // the same job again
+	for _, tt := range []struct {
+		after time.Duration
+		want  int
+	}{{0, 2}, {2 * time.Minute, 1}, {time.Hour, 0}} {
+		if got := RunningJobs(f.Providers["p"], now.Add(tt.after)); got != tt.want {
+			t.Errorf("after %v: %d jobs, want %d", tt.after, got, tt.want)
+		}
+	}
+	f.Finish("p", "job2", now)
+	if got := RunningJobs(f.Providers["p"], now); got != 1 {
+		t.Errorf("after job2 finished: %d jobs, want 1", got)
+	}
+	f.Finish("p", "other", now.Add(time.Hour)) // job1 was killed; its time is up
+	if len(f.Providers["p"].Running) != 0 {
+		t.Errorf("job whose time is up is kept: %v", f.Providers["p"].Running)
+	}
+	f.Finish("new", "job", now) // a provider without state
+}

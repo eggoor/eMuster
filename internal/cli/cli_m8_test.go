@@ -548,17 +548,17 @@ func TestRunNoProviderShowsSkips(t *testing.T) {
 	}})
 
 	code, out, errOut := runCLI(t, "--config-dir", configDir, "--state-dir", stateDir,
-		"run", "--auto", "--kind", "api", "--cap", "text", "--brief", brief)
+		"run", "--auto", "--kind", "api", "--cap", "text", "--allow-training=false", "--brief", brief)
 	if code != exitNoProvider {
 		t.Fatalf("exit=%d out=%s err=%s", code, out, errOut)
 	}
-	if !strings.Contains(errOut, "skipped gemini-api: trains on data (use --allow-training)") {
+	if !strings.Contains(errOut, "skipped gemini-api: trains on data (--allow-training=false)") {
 		t.Fatalf("stderr missing skip reason: %q", errOut)
 	}
 
 	// JSON mode includes skipped.
 	code, out, errOut = runCLI(t, "--json", "--config-dir", configDir, "--state-dir", stateDir,
-		"run", "--auto", "--kind", "api", "--cap", "text", "--brief", brief)
+		"run", "--auto", "--kind", "api", "--cap", "text", "--allow-training=false", "--brief", brief)
 	if code != exitNoProvider {
 		t.Fatalf("json exit=%d out=%s err=%s", code, out, errOut)
 	}

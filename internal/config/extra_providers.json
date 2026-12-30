@@ -5,7 +5,7 @@
       "id": "orcarouter",
       "kind": "api",
       "description": "OrcaRouter: DeepSeek V4.1 Flash, free (the orcarouter/free router has a separate, small quota)",
-      "capabilities": ["text", "review"],
+      "capabilities": ["code", "review", "text"],
       "order": 200,
       "cost": "free",
       "data_policy": "unknown",

@@ -2,12 +2,14 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,11 +33,13 @@ type setupConfigResult struct {
 	Action string   `json:"action"`
 	Backup string   `json:"backup,omitempty"`
 	Added  []string `json:"added,omitempty"`
+	// Updated are the entries in which a merge replaced an old default.
+	Updated []string `json:"updated,omitempty"`
 }
 
 // setupConfig writes the built-in catalog to path. When path exists it merges
-// (adds the built-in providers whose id the file lacks, leaving everything
-// else byte-for-byte as parsed) or overwrites it after renaming the old file
+// (adds the built-in providers whose id the file lacks and replaces defaults
+// that changed since, leaving everything else byte-for-byte as parsed) or overwrites it after renaming the old file
 // to a timestamped backup, or skips it and leaves the file as it is. mode
 // configModeAsk asks on prompt/stdin; an empty answer merges.
 func setupConfig(path, mode string, dryRun bool, now time.Time, stdin io.Reader, prompt io.Writer) (setupConfigResult, error) {
@@ -72,16 +76,20 @@ func setupConfig(path, mode string, dryRun bool, now time.Time, stdin io.Reader,
 	if err != nil {
 		return setupConfigResult{}, fmt.Errorf("reading config %s: %w", path, err)
 	}
+	merged, updated, err := updateDefaults(merged, builtin.Providers)
+	if err != nil {
+		return setupConfigResult{}, fmt.Errorf("reading config %s: %w", path, err)
+	}
 	merged, addedSecrets, err := mergeSecrets(merged, builtin.Secrets)
 	if err != nil {
 		return setupConfigResult{}, fmt.Errorf("reading config %s: %w", path, err)
 	}
 	if dryRun {
-		return setupConfigResult{Path: path, Action: "would-ask", Added: added}, nil
+		return setupConfigResult{Path: path, Action: "would-ask", Added: added, Updated: updated}, nil
 	}
 	backup := path + ".bak-" + now.Format("20060102-150405")
 	if mode == configModeAsk {
-		mode, err = askConfigMode(stdin, prompt, path, backup, len(added))
+		mode, err = askConfigMode(stdin, prompt, path, backup, len(added), len(updated))
 		if err != nil {
 			return setupConfigResult{}, err
 		}
@@ -102,18 +110,22 @@ func setupConfig(path, mode string, dryRun bool, now time.Time, stdin io.Reader,
 		}
 		return setupConfigResult{Path: path, Action: "overwritten", Backup: backup, Added: providerIDs(builtin.Providers)}, nil
 	}
-	if len(added) == 0 && len(addedSecrets) == 0 {
+	if len(added) == 0 && len(updated) == 0 && len(addedSecrets) == 0 {
 		return setupConfigResult{Path: path, Action: "unchanged"}, nil
 	}
 	if err := config.SaveBytes(path, merged); err != nil {
 		return setupConfigResult{}, err
 	}
-	return setupConfigResult{Path: path, Action: "merged", Added: added}, nil
+	return setupConfigResult{Path: path, Action: "merged", Added: added, Updated: updated}, nil
 }
 
-func askConfigMode(stdin io.Reader, w io.Writer, path, backup string, missing int) (string, error) {
+func askConfigMode(stdin io.Reader, w io.Writer, path, backup string, missing, outdated int) (string, error) {
 	fmt.Fprintf(w, "%s already exists.\n", path)
-	fmt.Fprintf(w, "  m  merge: add the %s it lacks and keep the rest as it is\n", builtinCount(missing))
+	if outdated > 0 {
+		fmt.Fprintf(w, "  m  merge: add the %s it lacks, update %d that still have an old default, and keep the rest as it is\n", builtinCount(missing), outdated)
+	} else {
+		fmt.Fprintf(w, "  m  merge: add the %s it lacks and keep the rest as it is\n", builtinCount(missing))
+	}
 	fmt.Fprintf(w, "  o  overwrite: replace it with the built-in catalog, keeping the old file as %s\n", backup)
 	fmt.Fprintln(w, "  s  skip: leave it as it is")
 	fmt.Fprint(w, "Merge, overwrite or skip? [M/o/s] ")
@@ -132,7 +144,7 @@ func askConfigMode(stdin io.Reader, w io.Writer, path, backup string, missing in
 	case "", "m", "merge":
 		return configModeMerge, nil
 	default:
-		fmt.Fprintln(w, "Not m, o or s; merging, which changes nothing you have.")
+		fmt.Fprintln(w, "Not m, o or s; merging, which keeps what you changed.")
 		return configModeMerge, nil
 	}
 }
@@ -192,6 +204,101 @@ func mergeProviders(raw []byte, builtin []config.Provider) ([]byte, []string, er
 		return nil, nil, err
 	}
 	return append(out, '\n'), added, nil
+}
+
+// oldDefaults are the values that earlier built-in catalogs gave to fields whose
+// default changed. An entry that still has all of them gets the new values; one
+// in which the user changed any of them is left alone.
+var oldDefaults = []struct {
+	kind   string
+	ids    []string // empty: every built-in provider of the kind
+	fields map[string]string
+}{
+	{kind: "api", fields: map[string]string{"capabilities": `["text","review"]`}},
+	{kind: "agent", ids: []string{"codex", "copilot"}, fields: map[string]string{"cost": `"paid"`, "data_policy": `"unknown"`}},
+}
+
+// updateDefaults replaces old defaults in raw's providers and returns the ids
+// of the entries it changed. Every other field is kept as it is.
+func updateDefaults(raw []byte, builtin []config.Provider) ([]byte, []string, error) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return nil, nil, err
+	}
+	var list []json.RawMessage
+	if p, ok := top["providers"]; ok {
+		if err := json.Unmarshal(p, &list); err != nil {
+			return nil, nil, fmt.Errorf("providers: %w", err)
+		}
+	}
+	current := make(map[string]map[string]json.RawMessage, len(builtin))
+	for _, p := range builtin {
+		b, err := json.Marshal(p)
+		if err != nil {
+			return nil, nil, err
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(b, &fields); err != nil {
+			return nil, nil, err
+		}
+		current[p.ID] = fields
+	}
+	var updated []string
+	for i, r := range list {
+		var entry map[string]json.RawMessage
+		if err := json.Unmarshal(r, &entry); err != nil {
+			return nil, nil, fmt.Errorf("providers: %w", err)
+		}
+		var id, kind string
+		_ = json.Unmarshal(entry["id"], &id)
+		_ = json.Unmarshal(entry["kind"], &kind)
+		now := current[id]
+		changed := false
+		for _, d := range oldDefaults {
+			if now == nil || d.kind != kind || len(d.ids) > 0 && !slices.Contains(d.ids, id) || !hasFields(entry, d.fields) {
+				continue
+			}
+			for name, old := range d.fields {
+				if v, ok := now[name]; ok && string(v) != old {
+					entry[name] = v
+					changed = true
+				}
+			}
+		}
+		if !changed {
+			continue
+		}
+		b, err := json.Marshal(entry)
+		if err != nil {
+			return nil, nil, err
+		}
+		list[i] = b
+		updated = append(updated, id)
+	}
+	if len(updated) == 0 {
+		return raw, nil, nil
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return nil, nil, err
+	}
+	top["providers"] = b
+	out, err := json.MarshalIndent(top, "", "  ")
+	if err != nil {
+		return nil, nil, err
+	}
+	return append(out, '\n'), updated, nil
+}
+
+// hasFields reports whether entry has all the fields with these JSON values.
+func hasFields(entry map[string]json.RawMessage, fields map[string]string) bool {
+	for name, want := range fields {
+		var got bytes.Buffer
+		if json.Compact(&got, entry[name]) != nil || got.String() != want {
+			return false
+		}
+	}
+	return true
 }
 
 // mergeSecrets adds the built-in secret specs whose keys raw lacks to raw's

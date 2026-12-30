@@ -69,10 +69,16 @@ func commandSpecs() []commandSpec {
 				"apply with emuster take. Agent CLIs do them, and API providers that you name or that\n" +
 				"list the code capability: eMuster sends the model the files it needs and makes its\n" +
 				"edits. Without --repo, the answer is printed and saved with the job.\n" +
-				"Paid providers and providers that train on your data need --allow-paid and\n" +
-				"--allow-training. A provider that hits a limit is paused and the next one tried.",
+				"--by agent or --by api leaves out the other sort. Paid providers need --allow-paid;\n" +
+				"--allow-training=false leaves out providers that train on your data. --auto spreads\n" +
+				"parallel jobs over the providers. One that hits a limit is paused and the next tried.\n" +
+				"An agent may run jobs from inside its own job: they go to API providers only, get no\n" +
+				"more permissions than that job, and cannot start further jobs.",
 			run: runRun},
-		{name: "jobs", summary: "List jobs", usage: "emuster jobs", run: runJobs},
+		{name: "jobs", summary: "List jobs", usage: "emuster jobs",
+			about: "The newest come first. Jobs that an agent started from inside its own job are\n" +
+				"indented below that job.",
+			run: runJobs},
 		{name: "show", summary: "Show a job's details", usage: "emuster show JOB", run: runShow},
 		{name: "diff", summary: "Show a job's changes", usage: "emuster diff JOB", run: runDiff},
 		{name: "take", summary: "Apply a job's changes to the repository",

@@ -821,6 +821,9 @@ func runSetup(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
+	if refuseInJob(dirs, d, "setup", stderr) {
+		return exitError
+	}
 	// Setup rewrites the user providers.json, so it stops before doing anything
 	// when a config file cannot be read: saving would drop what it could not parse.
 	if _, _, err := config.Load(dirs); err != nil {
@@ -1003,8 +1006,13 @@ func printSetupConfig(w io.Writer, r setupConfigResult) {
 	case "overwritten":
 		fmt.Fprintf(w, "saved the old config as %s\nwrote %s: %s\n", r.Backup, r.Path, catalogDesc(len(r.Added)))
 	case "merged":
+		if len(r.Updated) > 0 {
+			fmt.Fprintf(w, "updated %d providers that still had an old default (capabilities, cost or data policy) in %s\n", len(r.Updated), r.Path)
+		}
 		if len(r.Added) == 0 {
-			fmt.Fprintf(w, "added missing secret metadata to %s\n", r.Path)
+			if len(r.Updated) == 0 {
+				fmt.Fprintf(w, "added missing secret metadata to %s\n", r.Path)
+			}
 		} else if len(r.Added) <= 10 {
 			fmt.Fprintf(w, "added %s to %s: %s\n", builtinCount(len(r.Added)), r.Path, strings.Join(r.Added, ", "))
 		} else {

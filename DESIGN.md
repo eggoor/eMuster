@@ -126,8 +126,8 @@ Field rules:
   an HTTP API: text in, text out, and agent jobs through the built-in worker).
 - `capabilities`: free-form lowercase tags; the well-known ones are `code`, `review`,
   `docs`, `text`, `long-context`. On an API provider, `code` also lets `--auto` give it
-  agent jobs. The built-in catalog leaves it out, because such a job sends repository
-  files to the provider; users add it.
+  agent jobs, which send it repository files. All API providers of the built-in catalog
+  have it until results show that a model is not up to it.
 - `strength` 1..5 (default 3), `order` integer (lower = preferred, default 100).
 - `cost`: `free` | `paid` (default `paid`, so an unknown provider is never used
   without permission). `data_policy`: `no-training` | `may-log` | `trains` | `unknown`
@@ -170,7 +170,9 @@ embedded from `internal/config/example_providers.json`, used by `emuster setup`.
 `go run ./internal/config/genexample -src <awesome-free-ai checkout> -out internal/config/example_providers.json`.
 From awesome-free-ai's `data/providers.json` and `data/models.json` it keeps the
 entries with `cat` llm, `openai_compatible` true and a `base_url`, and maps them:
-- `kind` api, `capabilities` text and review, `description` "<name>: <free offer>".
+- `kind` api, `capabilities` code, review and text (without code for the ids in
+  genexample's `notForCode`, which lists providers that did coding jobs badly; none yet),
+  `description` "<name>: <free offer>".
 - `order` 200 / 300 / 400 and `cost` free / free / paid for tier permanent /
   renewable / trial (`run --auto` must not spend one-time credit without `--allow-paid`;
   a deep check may use a little of it); an unknown tier is treated like trial, with a
@@ -220,7 +222,8 @@ File `<state>/state.json`:
   "disabled_till": "2026-12-19T18:00:00Z", "reason": "rate limit",
   "runs": 12, "successes": 10, "failures": 2, "last_used": "2026-12-19T15:00:00Z",
   "model": "openrouter/free", "model_at": "2026-12-19T15:00:00Z",
-  "last_test": "passed", "last_test_at": "2026-12-19T14:00:00Z"}}}
+  "last_test": "passed", "last_test_at": "2026-12-19T14:00:00Z",
+  "running": {"20261219-145900-part1": "2026-12-19T15:44:00Z"}}}}
 ```
 
 `model` / `model_at` hold the pick for an `api.model` "auto" provider
@@ -230,6 +233,10 @@ check (`(*File).RecordTest(id string, passed bool, at time.Time)`). A passed one
 clears `disabled_till` and `reason`: the provider has just answered. A deep check that
 fails before the test job or chat, for example while listing models, counts as failed; one
 that finds a program or secret missing tested nothing and keeps the earlier result.
+
+`running` holds the jobs that use the provider now and until when each counts at most, in
+case eMuster is killed (`(*File).Start(id, job, until)`, `(*File).Finish(id, job, now)`,
+`state.RunningJobs(ps, now)`). The dispatcher spreads jobs by it; it blocks nothing.
 
 - A provider is **available** when `disabled_till` is empty or not after now (UTC).
 - `Disable(id, until, reason)` never replaces a later `disabled_till` with an earlier one.
@@ -383,7 +390,7 @@ A job runs on an isolated copy of a source directory:
   `src`. Refuses with `*ConflictError{Paths []string}` if any affected file in `src`
   no longer matches its base hash (or an added file already exists), unless `force`.
 Jobs live in `<state>/jobs/<job-id>/` with `job.json` (provider, brief path,
-source, status, times, outcome), `brief.md`, `output.log`, and for agent jobs
+source, status, times, outcome, permissions, parent job), `brief.md`, `output.log`, and for agent jobs
 `work/`, `base/` and `base.json`. `response.md` holds the answer of an API job, or the
 report of an agent job that the built-in worker did. Job ids:
 `<UTC yyyymmdd-hhmmss>-<name or 6 random hex>`.
@@ -453,19 +460,27 @@ decides. `timeout` applies to each request; an attempt may take as long as an ag
 
 `Select(cat config.Catalog, st state.File, req Request, lookPath func(string) (string, error), now time.Time) ([]config.Provider, []Skip)`
 returns candidates in order and the reasons others were skipped (`Skip{ID, Reason}`).
-`Request{IDs []string; Kind string; Capabilities []string; AllowPaid bool;
-AllowTraining bool; MinStrength int; HasSecret func(name string) bool}`. Filtering:
+`Request{IDs []string; Kind string; Capabilities []string; AllowPaid, AllowTraining bool;
+By string; Nested, ForbidPaid, ForbidTraining bool; MinStrength int;
+HasSecret func(name string) bool}`. Filtering:
 kind (an API provider also passes for agent jobs if it is named in IDs or lists `code`,
 else its reason is "capability code missing": the job sends it repository files, which
-`--auto` must not do unasked), all capabilities present, `cost` paid only with
-AllowPaid, `data_policy` `trains` only with AllowTraining, strength, availability in
+`--auto` must not do unasked), By (the kind of provider: `agent` or `api`, empty for
+both), all capabilities present, `cost` paid only with
+AllowPaid, `data_policy` `trains` only with AllowTraining, neither if the outer job of a
+nested one forbids it, strength, availability in
 state, agent `requires` found by lookPath, and last, providers with a secret that
 HasSecret reports missing ("missing secret <name>"; a nil HasSecret assumes present).
 `(config.Provider).SecretNames()` lists them: `api.secret`, or for an agent the
 `secret:<name>` values in `env`.
 `run` sets HasSecret from the secret store, so unconfigured providers never stop a run.
 Order: explicit IDs in the given order; otherwise `order`, then higher `strength`, then
-success rate (successes/runs, unknown = 0.5), then id. `Run(ctx, candidates, attempt
+success rate (successes/runs, unknown = 0.5), then the one not used for longest, then id.
+`Spread(candidates, st, now)` reorders automatically chosen candidates when a job starts:
+within a kind and cost, providers that fewer jobs use come first. The places of each kind
+and cost stay, so a busy free provider never gives way to a paid one or an agent CLI to an
+API provider. `run` does this and books the first candidate in one state update, so that
+jobs started at the same moment see each other. `Run(ctx, candidates, attempt
 func(config.Provider) (limits.Outcome, error), store *state.Store, now func() time.Time)
 (Attempts, error)` tries candidates in order: success -> stop; Limit -> `Disable` until
 `Outcome.DisableUntil`, try the next; Login -> disable 24 h with reason "login
@@ -524,8 +539,10 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   match with or without a `models/` prefix (Gemini's endpoint reports
   `models/<id>`).
 - `emuster run (--provider id[,id...] | --auto) --brief FILE [--repo DIR] [--kind
-  agent|api] [--cap code,...] [--allow-paid] [--allow-training] [--job NAME]
-  [--timeout D]` — agent jobs need `--repo`; API jobs write the answer to
+  agent|api] [--by agent|api] [--cap code,...] [--allow-paid] [--allow-training=false]
+  [--job NAME] [--timeout D]` — `--kind` is the kind of job, `--by` the kind of provider
+  that may do it. Providers that train are allowed by default, paid ones are not. Agent
+  jobs need `--repo`; API jobs write the answer to
   `<job>/response.md` and print it, and so does an agent job done by an API provider
   with the model's report. Prints the job id and outcome, for agent jobs the changed
   files (`changes` in JSON), and for API providers the model used (`model` in JSON,
@@ -538,7 +555,10 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   job that succeeds but leaves the workspace unchanged has status `no_change` (reason
   `agent finished without changing the workspace`, exit 0, no fallback).
 - `emuster jobs`, `emuster show JOB`, `emuster diff JOB`, `emuster take JOB [--force]`,
-  `emuster clean [JOB | --older-than D]`. `clean JOB` removes that job;
+  `emuster clean [JOB | --older-than D]`. `jobs` prints the newest first and nested jobs
+  indented under their parent, oldest first; one whose parent was removed counts as a job
+  without a parent. Its JSON stays a flat list, newest first, with `parent` and `level`.
+  `show` names the jobs started from inside the job (`children` in JSON). `clean JOB` removes that job;
   `--older-than D` removes every job older than D. Both refuse a job whose job.json
   says running and is younger than 24 h. A bare `clean` removes only finished jobs:
   taken, API jobs, agent jobs without a workspace or without changes, and running
@@ -561,6 +581,27 @@ candidates limited, 5 provider failed, 6 conflict on take, 1 other.
   secret's source or status, never values; export writes no plaintext metadata, and
   import writes nothing until the bundle is fully decrypted and validated.
 - `emuster setup [--dry-run] [--merge | --overwrite | --skip-config] [--yes-all | --only a,b | --none] [--no-check]` — see Setup.
+
+### Jobs inside jobs (internal/cli/nesting.go)
+
+An agent CLI may run emuster from inside its job, so that it can lead API workers (see
+docs/orchestrators.md, Three levels). `job.json` records `parent`, `level` (1 without a
+parent), `allow_paid` and `allow_training`. Limits for a nested job:
+- at most 2 levels (`maxLevel`); `run` from inside a level 2 job exits 1;
+- API providers only (By `api`, Nested); `--by agent` exits 2;
+- no permission that the parent job lacks (ForbidPaid, ForbidTraining); `job.json` holds
+  the permissions that remain;
+- `setup` and `check --deep` are refused with exit 1, since they start agent CLIs and
+  paid providers.
+
+The agent runner passes `EMUSTER_JOB=<job id>` to the agent, and the host config, user
+config and state directories as `EMUSTER_*_DIR`, so that a nested emuster uses the same
+ones even when they were given as flags. `parentJob` finds the outer job by `EMUSTER_JOB`
+if the state directory has a job with that id. If not, for agent CLIs that do not pass
+their environment on, it looks whether the current directory or `--repo` is inside the
+folder of a job that is running (by `job.json`, and younger than 24 h); a finished job does
+not count there, because its result is reviewed in its folder. This is a guard against
+mistakes, not a security boundary: an agent can unset the variable.
 
 A command that needs the provider catalog (`list`, `check`, `run`, `secret missing`,
 `secret wizard`, `secret import` from the environment, `secret export --all`), and a bare
@@ -590,14 +631,18 @@ without the parts it could not read). Then it writes the built-in catalog,
   mutually exclusive). Skip leaves the file as it is (`skipped`, also with
   `--dry-run`); setup then goes on with detection and installs. Merge works on the raw JSON: it appends
   the built-in providers whose id is not in the file's `providers` array (a
-  `{"id", "remove": true}` entry counts as present) and keeps every other byte of
+  `{"id", "remove": true}` entry counts as present), replaces old defaults
+  (`oldDefaults`: a built-in provider whose fields still have the values of an earlier
+  catalog gets the new ones; an entry in which the user changed one of them keeps them
+  all) and keeps every other byte of
   meaning, unknown fields and `secrets` included; top-level keys come out sorted
-  (`merged`, or `unchanged` with nothing to add, in which case the file is not
+  (`merged`, or `unchanged` with nothing to add or update, in which case the file is not
   rewritten). Overwrite renames the file to `providers.json.bak-YYYYMMDD-HHMMSS`,
   refusing if that name exists, then writes the catalog (`overwritten`);
 - `--dry-run` writes nothing and reports `would-create` or `would-ask`.
 With `--json` every human line, prompts included, goes to stderr and stdout carries
-only the summary, whose `config` field holds `path`, `action`, `backup` and `added`.
+only the summary, whose `config` field holds `path`, `action`, `backup`, `added` and
+`updated`.
 Then it:
 1. Detects installed CLIs (with versions), Node.js/npm and package managers. With npm
    it also asks `npm config get prefix` where `npm install -g` writes
@@ -640,4 +685,6 @@ With `--from-source DIR` and `go` on PATH they build instead.
    that list `code`.
 4. Review `emuster diff JOB`; run the project's checks in the job workspace.
 5. `emuster take JOB`; on rejection send a correction brief as a new job.
-Paid providers and providers whose `data_policy` is `trains` need the user's approval.
+Paid providers need the user's approval; providers whose `data_policy` is `trains` are used
+unless the user objects (`--allow-training=false`). Large requests can use three levels:
+solver, orchestrators (agent CLIs) and workers (API providers in nested jobs).

@@ -219,9 +219,11 @@ func TestSpecificEntries(t *testing.T) {
 		t.Fatalf("agy recipes = %+v", agy.Recipes)
 	}
 
-	cod, _ := Get("codex")
-	if cod.Template.Cost != "paid" {
-		t.Fatalf("codex cost = %q", cod.Template.Cost)
+	for _, id := range []string{"codex", "copilot"} {
+		c, _ := Get(id)
+		if c.Template.Cost != "free" || c.Template.DataPolicy != "trains" || c.DataPolicyNote == "" {
+			t.Fatalf("%s policy: cost %q data %q note %q", id, c.Template.Cost, c.Template.DataPolicy, c.DataPolicyNote)
+		}
 	}
 
 	cl, ok := Get("claude")

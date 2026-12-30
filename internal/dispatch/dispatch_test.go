@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -72,7 +73,7 @@ func TestSelectFilters(t *testing.T) {
 			wantSkips: map[string]string{
 				"agent1": "kind",
 				"agent2": "kind",
-				"api1":   "trains on data (use --allow-training)",
+				"api1":   "trains on data (--allow-training=false)",
 			},
 		},
 		{
@@ -531,5 +532,122 @@ func TestRunErrStopDisablesWithoutFallback(t *testing.T) {
 	}
 	if ps := snap.Providers["a"]; ps.DisabledTill == nil || !ps.DisabledTill.Equal(now.Add(time.Hour)) {
 		t.Fatalf("a = %+v, want it disabled for an hour", ps)
+	}
+}
+
+func TestSelectByAndNested(t *testing.T) {
+	cat := config.Catalog{Providers: []config.Provider{
+		{ID: "cli", Kind: "agent", Capabilities: []string{"code"}, Order: 1, Cost: "free", DataPolicy: "no-training", Command: []string{"tool"}},
+		{ID: "free", Kind: "api", Capabilities: []string{"code"}, Order: 2, Cost: "free", DataPolicy: "no-training"},
+		{ID: "paid", Kind: "api", Capabilities: []string{"code"}, Order: 3, Cost: "paid", DataPolicy: "no-training"},
+		{ID: "trains", Kind: "api", Capabilities: []string{"code"}, Order: 4, Cost: "free", DataPolicy: "trains"},
+	}}
+	all := Request{Kind: "agent", AllowPaid: true, AllowTraining: true}
+	with := func(change func(*Request)) Request {
+		r := all
+		change(&r)
+		return r
+	}
+	const (
+		noCLI    = "agent CLI (a job inside a job may use only API providers)"
+		noPaid   = "paid (the job this one runs in does not allow it)"
+		noTrains = "trains on data (the job this one runs in does not allow it)"
+	)
+	tests := []struct {
+		name  string
+		req   Request
+		want  string
+		skips map[string]string
+	}{
+		{"both", all, "cli,free,paid,trains", nil},
+		{"by agent", with(func(r *Request) { r.By = "agent" }), "cli",
+			map[string]string{"free": "API provider (--by agent)", "paid": "API provider (--by agent)", "trains": "API provider (--by agent)"}},
+		{"by api", with(func(r *Request) { r.By = "api" }), "free,paid,trains", map[string]string{"cli": "agent CLI (--by api)"}},
+		{"nested", with(func(r *Request) { r.By, r.Nested = "api", true }), "free,paid,trains", map[string]string{"cli": noCLI}},
+		{"nested without permissions", with(func(r *Request) { r.By, r.Nested, r.ForbidPaid, r.ForbidTraining = "api", true, true, true }), "free",
+			map[string]string{"cli": noCLI, "paid": noPaid, "trains": noTrains}},
+		{"nested, by name", with(func(r *Request) {
+			r.IDs = []string{"cli", "paid", "trains", "free"}
+			r.By, r.Nested, r.ForbidPaid, r.ForbidTraining = "api", true, true, true
+		}), "free", map[string]string{"cli": noCLI, "paid": noPaid, "trains": noTrains}},
+	}
+	lookPath := func(string) (string, error) { return "tool", nil }
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, skips := Select(cat, state.File{}, tt.req, lookPath, time.Now())
+			if ids := joinIDs(got); ids != tt.want {
+				t.Errorf("candidates %s, want %s", ids, tt.want)
+			}
+			if len(skips) != len(tt.skips) {
+				t.Errorf("skips %v, want %v", skips, tt.skips)
+			}
+			for _, s := range skips {
+				if tt.skips[s.ID] != s.Reason {
+					t.Errorf("%s: skipped as %q, want %q", s.ID, s.Reason, tt.skips[s.ID])
+				}
+			}
+		})
+	}
+}
+
+func joinIDs(ps []config.Provider) string {
+	ids := make([]string, len(ps))
+	for i, p := range ps {
+		ids[i] = p.ID
+	}
+	return strings.Join(ids, ",")
+}
+
+func TestSelectPrefersLongestUnused(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	cat := config.Catalog{Providers: []config.Provider{
+		{ID: "a", Kind: "api", Cost: "free"}, {ID: "b", Kind: "api", Cost: "free"}, {ID: "c", Kind: "api", Cost: "free"},
+	}}
+	st := state.File{Providers: map[string]state.ProviderState{
+		"a": {LastUsed: now.Add(-time.Minute)}, "b": {LastUsed: now.Add(-time.Hour)},
+	}}
+	got, _ := Select(cat, st, Request{AllowTraining: true}, nil, now)
+	if ids := joinIDs(got); ids != "c,b,a" {
+		t.Fatalf("order %s, want c,b,a", ids)
+	}
+}
+
+func TestSpread(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	var candidates []config.Provider
+	for _, p := range []struct{ id, kind, cost string }{
+		{"cli1", "agent", "free"}, {"cli2", "agent", "free"}, {"api1", "api", "free"},
+		{"api2", "api", "free"}, {"paid1", "api", "paid"}, {"api3", "api", "free"},
+	} {
+		candidates = append(candidates, config.Provider{ID: p.id, Kind: p.kind, Cost: p.cost})
+	}
+	tests := []struct {
+		name    string
+		running map[string]int
+		want    string
+	}{
+		{"idle", nil, "cli1,cli2,api1,api2,paid1,api3"},
+		{"one busy api", map[string]int{"api1": 1}, "cli1,cli2,api2,api3,paid1,api1"},
+		{"least busy first", map[string]int{"api1": 2, "api2": 1, "api3": 1}, "cli1,cli2,api2,api3,paid1,api1"},
+		{"busy free ones stay before paid", map[string]int{"api1": 1, "api2": 1, "api3": 1}, "cli1,cli2,api1,api2,paid1,api3"},
+		{"busy agents stay before apis", map[string]int{"cli1": 1}, "cli2,cli1,api1,api2,paid1,api3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var st state.File
+			st.Start("api2", "killed", now.Add(-time.Second)) // must not count
+			for id, n := range tt.running {
+				for i := range n {
+					st.Start(id, string(rune('a'+i)), now.Add(time.Minute))
+				}
+			}
+			before := joinIDs(candidates)
+			if got := joinIDs(Spread(candidates, st, now)); got != tt.want {
+				t.Errorf("order %s, want %s", got, tt.want)
+			}
+			if joinIDs(candidates) != before {
+				t.Error("Spread changed its argument")
+			}
+		})
 	}
 }

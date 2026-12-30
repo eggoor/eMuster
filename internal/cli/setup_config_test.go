@@ -390,3 +390,83 @@ func TestCheckExitIgnoresUnsetKeysUnlessNamed(t *testing.T) {
 		t.Fatalf("missing program: exit=%d out=%q", code, out)
 	}
 }
+
+func TestUpdateDefaults(t *testing.T) {
+	f, err := builtinCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name  string
+		entry string
+		want  map[string]string // fields that must have these values
+		same  bool              // the entry must stay as it is
+	}{
+		{name: "api with the old capabilities", entry: `{"id":"groq","kind":"api","capabilities":["text", "review"],"note":"mine","order":7}`,
+			want: map[string]string{"capabilities": `["code","review","text"]`, "note": `"mine"`, "order": "7"}},
+		{name: "code removed from the new capabilities", entry: `{"id":"groq","kind":"api","capabilities":["review","text"]}`, same: true},
+		{name: "own capabilities", entry: `{"id":"groq","kind":"api","capabilities":["text"]}`, same: true},
+		{name: "not built in", entry: `{"id":"mine","kind":"api","capabilities":["text","review"]}`, same: true},
+		{name: "codex as it was", entry: `{"id":"codex","kind":"agent","cost":"paid","data_policy":"unknown","model":"m"}`,
+			want: map[string]string{"cost": `"free"`, "data_policy": `"trains"`, "model": `"m"`}},
+		{name: "copilot with a policy of the user", entry: `{"id":"copilot","kind":"agent","cost":"paid","data_policy":"no-training"}`, same: true},
+		{name: "codex set back to paid", entry: `{"id":"codex","kind":"agent","cost":"paid","data_policy":"trains"}`, same: true},
+		{name: "claude stays paid", entry: `{"id":"claude","kind":"agent","cost":"paid","data_policy":"unknown"}`, same: true},
+		{name: "removed", entry: `{"id":"codex","remove":true}`, same: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := []byte(`{"schema":1,"providers":[` + tt.entry + `]}`)
+			out, updated, err := updateDefaults(raw, f.Providers)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.same {
+				if len(updated) != 0 || string(out) != string(raw) {
+					t.Fatalf("updated=%v\n%s", updated, out)
+				}
+				return
+			}
+			var got struct {
+				Providers []map[string]json.RawMessage `json:"providers"`
+			}
+			if err := json.Unmarshal(out, &got); err != nil {
+				t.Fatal(err)
+			}
+			if len(updated) != 1 || !hasFields(got.Providers[0], tt.want) {
+				t.Fatalf("updated=%v\n%s", updated, out)
+			}
+			if again, more, err := updateDefaults(out, f.Providers); err != nil || len(more) != 0 || string(again) != string(out) {
+				t.Fatalf("a second update changed %v, err=%v", more, err)
+			}
+		})
+	}
+}
+
+func TestSetupMergeUpdatesOldDefaults(t *testing.T) {
+	configDir, stateDir, path := setupTestDirs(t)
+	f, err := builtinCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range f.Providers {
+		if p := &f.Providers[i]; p.Kind == "api" {
+			p.Capabilities = []string{"text", "review"}
+		}
+	}
+	if err := os.MkdirAll(configDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.Save(path, f); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := runCLIWithInput(t, "m\n", "--config-dir", configDir, "--state-dir", stateDir, "setup", "--none")
+	n := itoa(len(config.Example().Providers))
+	if code != exitOK || !strings.Contains(out, "update "+n+" that still have an old default") || !strings.Contains(out, "updated "+n+" providers") || strings.Contains(out, "secret metadata") {
+		t.Fatalf("exit=%d out=%q err=%q", code, out, errOut)
+	}
+	code, out, _ = runCLI(t, "--config-dir", configDir, "--state-dir", stateDir, "setup", "--none", "--merge")
+	if code != exitOK || !strings.Contains(out, "already has every built-in provider") {
+		t.Fatalf("second merge: exit=%d out=%q", code, out)
+	}
+}

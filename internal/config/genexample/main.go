@@ -57,6 +57,21 @@ var recommendedModels = map[string]string{
 	"google-ai-studio": "gemini-3.8-flash",
 }
 
+// notForCode lists the providers whose models did coding jobs badly, by id, each
+// with a comment that says what was seen. They get text jobs only.
+var notForCode = map[string]bool{}
+
+// capabilitiesFor returns the capabilities of a provider. Every provider may do
+// coding jobs until results show otherwise. "text" stays last: earlier catalogs
+// had ["text", "review"], which setup's merge recognises and replaces, and an
+// entry from which a user removes "code" must not look like that.
+func capabilitiesFor(id string) []string {
+	if notForCode[id] {
+		return []string{"review", "text"}
+	}
+	return []string{"code", "review", "text"}
+}
+
 // recommendedKeyURLs maps provider ids to direct API-key creation pages.
 // These override awesome-free-ai's landing URL when present.
 var recommendedKeyURLs = map[string]string{
@@ -300,7 +315,7 @@ func buildProvider(p awesomeProvider, id, baseURL string, ms []awesomeModel) (co
 		ID:           id,
 		Kind:         "api",
 		Description:  p.Name + ": " + p.Free,
-		Capabilities: []string{"text", "review"},
+		Capabilities: capabilitiesFor(id),
 		Order:        order,
 		Cost:         cost,
 		Tier:         p.Tier,

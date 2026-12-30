@@ -63,9 +63,11 @@ Useful options:
 - `--repo DIR` — required for agent jobs; the source directory copied into the job.
 - `--kind agent|api` — the kind of job: `agent` changes files, `api` is text only.
 - `--cap code,review` — require all listed capabilities.
+- `--by agent|api` — only agent CLIs, or only API providers. Without it both can get an
+  agent job, agent CLIs first.
 - `--allow-paid` — allow `cost: "paid"` providers (only with the user's approval).
-- `--allow-training` — allow `data_policy: "trains"` providers (only with the user's
-  approval).
+- `--allow-training=false` — leave out `data_policy: "trains"` providers, which are used
+  otherwise. Pass it when the user does not want the content used for training.
 - `--job NAME` — optional job name (job ids are UTC timestamp plus name or random hex).
 - `--timeout D` — override the provider timeout.
 - `--json` — global flag, accepted before or after the command.
@@ -108,7 +110,8 @@ The job directory is
 
 You may run jobs in parallel only on **disjoint files**: each worker must be allowed to
 edit a different set of files, because `emuster take` applies whole-file changes and
-overlapping jobs would conflict.
+overlapping jobs would conflict. `--auto` spreads parallel jobs over the providers, so that
+they do not use up one provider's limit together; with `--provider` you decide yourself.
 
 ## 4. Review the result before taking it
 
@@ -144,6 +147,75 @@ conflict, do not force blindly: send a correction brief as a new job that descri
 the problem and the files concerned. Use `emuster take JOB --force` only when the user
 explicitly asks for it.
 
+## Three levels
+
+A large request can be split twice:
+
+| Role | Who | Does |
+|---|---|---|
+| Solver | the agent the user talks to | analyses the request, splits it into independent parts, briefs an orchestrator for each, checks and takes the results |
+| Orchestrator | an agent CLI, in an eMuster job | splits its part into coding subtasks, briefs a worker for each, reviews and takes their work, reports to the solver |
+| Worker | an API provider, in a job started from inside the orchestrator's job | writes the code or the tests of one subtask |
+
+This pays off with two or more independent parts that need several coding subtasks each.
+For anything smaller, let the solver brief the workers itself. Solver and orchestrators
+write no code beyond fixes of a few lines, which cost less than another job.
+
+The solver starts one job per part:
+
+```sh
+emuster run --auto --by agent --repo . --brief part1.md --job part1 --timeout 2h --json
+```
+
+- The default time limit of an agent CLI is 45 minutes, which is short for a part whose
+  workers have to wait for each other or for quotas.
+- The agent CLI must be able to run emuster, reach the network and write to eMuster's state
+  folder. Codex cannot with its usual sandbox (see
+  [providers.md](providers.md#codex-cli)); name the others with `--provider` instead of
+  `--auto` if Codex is set up.
+
+Inside its job, an orchestrator uses the same commands with its workspace as the
+repository:
+
+```sh
+emuster run --auto --repo . --brief /tmp/calc.md --job calc --json
+emuster diff JOB
+emuster take JOB
+```
+
+`take` puts the worker's changes into the orchestrator's workspace, and the solver takes
+them all together with the orchestrator's job. Briefs belong outside the workspace, or
+they become part of the changes.
+
+eMuster knows that such a job runs inside another one and sets these rules:
+
+- Only API providers get it, no agent CLI, also when one is named.
+- It cannot use more than the outer job: `--allow-paid` has an effect only if the solver
+  passed it too, and with `--allow-training=false` on the outer job no inner job uses a
+  provider that trains.
+- It cannot start jobs of its own, and `setup` and `check --deep` are refused in a job.
+
+They keep an agent from doing more than the user allowed by mistake. They are no security
+boundary: an agent CLI can run any command its own settings allow.
+
+`emuster jobs` lists the inner jobs under the outer one, and `emuster show JOB` names them.
+In JSON, `parent` and `level` say the same.
+
+**Tests by another worker.** Give the code and its tests to two workers, with the same
+written specification in both briefs: names, signatures, behaviour, edge cases, errors.
+The tests then check the specification and not one model's reading of it. Both jobs can
+run at the same time, because the files differ. When a test fails, the orchestrator
+decides by the specification which side is wrong and sends a correction brief there.
+
+**When workers or orchestrators are missing.** A job cannot ask questions, so the solver
+asks the user before it starts what may happen then, and writes the answer into each
+brief:
+
+- No API provider can work (exit 3 or 4): may the orchestrator write the code itself? If
+  not, it stops and reports what is left.
+- No agent CLI can work: may the solver direct the workers itself?
+- Neither: may the solver go on alone, with its own subagents if it has some?
+
 ## Exit codes
 
 | Code | Meaning |
@@ -167,10 +239,9 @@ correction job instead of forcing.
    allowed file sets overlap.
 2. **Review before take.** Run `emuster diff JOB` and the relevant checks before
    `emuster take JOB`.
-3. **Paid and training providers need the user's approval.** Do not pass
-   `--allow-paid` for providers with `cost: "paid"` or `--allow-training` for
-   providers with `data_policy: "trains"` unless the user explicitly approved it for
-   this task.
+3. **Paid providers need the user's approval.** Do not pass `--allow-paid` unless the user
+   explicitly approved it for this task. Providers with `data_policy: "trains"` are used
+   by default; pass `--allow-training=false` when the user does not want that.
 4. **Never send secrets in briefs.** Reference secrets only through eMuster's config
    and secret store; keep tokens out of prompts, briefs, logs and diffs.
 5. **Do not commit.** Briefs tell workers not to commit, and the orchestrator must not
@@ -213,4 +284,36 @@ outside your files, report it instead of editing unrelated code.
 - <Things the worker must not touch or decide.>
 
 Never include secrets or API keys in this brief or in any file.
+```
+
+## Orchestrator brief
+
+For a part with three levels, use the template above with this role and these sections:
+
+```markdown
+## Role
+You are the orchestrator of one part of a larger task. You run inside an eMuster job. Plan
+the part, let API workers write the code through eMuster, and review what they return. Do
+not write code yourself except for fixes of a few lines.
+
+## How to work
+1. Split the part into coding subtasks that touch different files. Write a specification
+   for each: names, signatures, behaviour, edge cases, errors.
+2. Write one brief per subtask in a temporary folder outside the workspace. Give the code
+   and its unit tests to different jobs, with the same specification in both briefs. Name
+   the files the worker needs by their path. Workers cannot run commands.
+3. Start each job in the workspace:
+   `emuster run --auto --repo . --brief FILE --job NAME --json`. Run at most 3 at a time,
+   and only on different files.
+4. Read `emuster diff JOB`, then run `emuster take JOB`. Never use `--force`.
+5. Run the checks in your workspace. If code and tests disagree, decide by the
+   specification and send a correction brief to the side that is wrong. After two failed
+   corrections, stop with that subtask and report it.
+
+## If no worker is available (exit 3 or 4)
+<"Write the code yourself." or "Stop, and report what is done and what is left.">
+
+## Report
+What each job did and which provider did it, what you corrected, the exact results of the
+checks, and what is open.
 ```

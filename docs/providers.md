@@ -61,16 +61,26 @@ Log in with `opencode auth login` or pass an API key via `env`, for example
   "capabilities": ["code", "review", "docs", "text"],
   "strength": 5,
   "order": 20,
-  "cost": "paid",
-  "data_policy": "unknown",
+  "cost": "free",
+  "data_policy": "trains",
   "command": ["codex", "exec", "--skip-git-repo-check", "-s", "workspace-write", "-m", "{model}", "-"],
   "stdin": "prompt",
   "model": "gpt-6-luna"
 }
 ```
 
-Codex login is `codex login`. Because `cost` is `paid`, automatic selection needs the
-user's approval (`--allow-paid`).
+Codex login is `codex login`. It comes with some free use, so `cost` is `free`; with a paid
+plan, set it to `paid` to have automatic selection wait for `--allow-paid`. `data_policy` is
+`trains` because, with a personal ChatGPT plan, OpenAI may train on what Codex processes
+unless you turn that off in the data controls of your account.
+
+Codex runs commands in a sandbox that has no network access and may write only in the
+workspace. That is enough for a coding job, but an emuster that Codex starts cannot reach
+any provider, so do not give Codex a part to lead (see
+[Three levels](orchestrators.md#three-levels)). Its documentation names the setting that
+opens the network, `-c sandbox_workspace_write.network_access=true`, and `--add-dir` adds
+a writable folder, here eMuster's state folder. Both apply to every command Codex runs, so
+put them in a provider entry of its own. eMuster has not been tested that way.
 
 ### Gemini CLI
 
@@ -93,8 +103,7 @@ user's approval (`--allow-paid`).
 Store the key with `emuster secret set gemini`; until then eMuster passes the provider
 over. To use Gemini CLI's interactive login instead, remove the `env` line from the
 provider in your `providers.json`. The free tier may use content to improve Google
-products, so `data_policy` is `trains` and automatic selection needs `--allow-training`
-and the user's approval.
+products, so `data_policy` is `trains`; `--allow-training=false` leaves it out.
 
 ### GitHub Copilot CLI
 
@@ -106,15 +115,17 @@ and the user's approval.
   "capabilities": ["code", "review", "docs", "text"],
   "strength": 4,
   "order": 30,
-  "cost": "paid",
-  "data_policy": "unknown",
+  "cost": "free",
+  "data_policy": "trains",
   "command": ["copilot", "--allow-all-tools", "-p", "{prompt}"]
 }
 ```
 
-Log in by running `copilot` and then `/login`. It requires an active GitHub Copilot
-subscription and is `paid`, so automatic selection needs the user's approval. It does
-not run on Intel Macs: its darwin-x64 binary, shipped by both npm and Homebrew, crashes at
+Log in by running `copilot` and then `/login`. GitHub Copilot comes with some free use, so
+`cost` is `free`; with a paid plan, set it to `paid` to have automatic selection wait for
+`--allow-paid`. `data_policy` is `trains` because, with the Free, Pro and Pro+ plans,
+GitHub [trains on interaction data](https://github.blog/news-insights/company-news/updates-to-github-copilot-interaction-data-usage-policy/)
+unless you turn that off in the Copilot settings of your account. It does not run on Intel Macs: its darwin-x64 binary, shipped by both npm and Homebrew, crashes at
 start (seen with 1.0.129), so `emuster setup` does not offer to install it there.
 
 ### Google Antigravity CLI
@@ -140,9 +151,9 @@ and Windows use the official installer from the
 `agy login`. For individual accounts, free and paid, Google uses prompts, code context
 and responses to improve its products and models while Enable Telemetry is on (the
 default; see the [Antigravity terms](https://antigravity.google/terms)), so
-`data_policy` is `trains` and automatic selection needs `--allow-training` and the
-user's approval. Without `--model` it uses the CLI's default model; add
-`"--model", "{model}"` and a `model` to pick one (`agy models` lists them).
+`data_policy` is `trains`; `--allow-training=false` leaves it out. Without `--model` it uses
+the CLI's default model; add `"--model", "{model}"` and a `model` to pick one (`agy models`
+lists them).
 
 ### Claude Code
 
@@ -230,14 +241,16 @@ job's copy of the repository and returns its report. Name the provider to try it
 emuster run --provider groq --repo . --brief task.md
 ```
 
-To let `--auto` choose it for such jobs, add `code` to its capabilities:
+`--auto` chooses it for such jobs if its capabilities include `code`:
 
 ```json
-"capabilities": ["text", "review", "code"]
+"capabilities": ["code", "review", "text"]
 ```
 
-`emuster setup` never does that for you, because the provider then receives files of your
-repository: check its `data_policy` and terms first. Also:
+All API providers of the built-in catalog have `code`, though most have not been tried on
+such jobs yet. The provider receives files of your repository, so check its `data_policy`
+and terms, and remove `code` where you do not want that or where the results are poor;
+`emuster setup` does not put it back. Also:
 
 - Choose a capable model by its id. `auto` takes the first free model by name, whatever it
   is good at, and a router such as `openrouter/free` may answer every request of a job
@@ -246,7 +259,7 @@ repository: check its `data_policy` and terms first. Also:
   minutes for a per-minute quota; at a longer limit the next API provider goes on with the
   job. A quota of a few thousand tokens per minute only carries small jobs.
 - Providers from the built-in catalog have `order` 200 and above, so agent CLIs come first.
-  Lower the number to prefer an API provider.
+  Lower the number to prefer an API provider, or pass `--by api` to use no agent CLI.
 - Reasoning counts as output. If answers are cut off, raise `api.max_output_tokens`, to
   24000 for example, and lower it if the provider refuses the default of 8192.
 - The model cannot run commands, so run the project's checks before `emuster take`.
@@ -258,7 +271,7 @@ repository: check its `data_policy` and terms first. Also:
   "id": "openrouter-flint",
   "kind": "api",
   "description": "OpenRouter free model",
-  "capabilities": ["text", "review"],
+  "capabilities": ["code", "review", "text"],
   "strength": 3,
   "order": 30,
   "cost": "free",
@@ -304,8 +317,8 @@ emuster secret set gemini
 ```
 
 Replace the model id with one available to your key. Set `data_policy` accurately
-(`trains` requires `--allow-training` with the user's approval) and `cost` to match
-your billing.
+(`--allow-training=false` leaves out providers with `trains`) and `cost` to match your
+billing.
 
 ### Local llama.cpp / LM Studio
 

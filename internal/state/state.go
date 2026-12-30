@@ -36,6 +36,9 @@ type ProviderState struct {
 	LastTest string `json:"last_test,omitempty"`
 	// LastTestAt is when that deep check ended.
 	LastTestAt *time.Time `json:"last_test_at,omitempty"`
+	// Running holds the jobs that use the provider now, by id, and until when
+	// each counts, in case eMuster is killed before it can remove the job.
+	Running map[string]time.Time `json:"running,omitempty"`
 }
 
 // Values of ProviderState.LastTest.
@@ -156,6 +159,41 @@ func (f *File) Record(id string, success bool, at time.Time) {
 	}
 	ps.LastUsed = at
 	f.Providers[id] = ps
+}
+
+// Start notes that a job uses a provider, at most until the given time.
+func (f *File) Start(id, job string, until time.Time) {
+	f.ensure()
+	ps := f.Providers[id]
+	if ps.Running == nil {
+		ps.Running = map[string]time.Time{}
+	}
+	ps.Running[job] = until.UTC()
+	f.Providers[id] = ps
+}
+
+// Finish notes that a job no longer uses a provider. It also forgets the jobs
+// whose time was up at now.
+func (f *File) Finish(id, job string, now time.Time) {
+	f.ensure()
+	ps := f.Providers[id]
+	for j, until := range ps.Running {
+		if j == job || !until.After(now) {
+			delete(ps.Running, j)
+		}
+	}
+	f.Providers[id] = ps
+}
+
+// RunningJobs returns how many jobs use the provider at now.
+func RunningJobs(ps ProviderState, now time.Time) int {
+	n := 0
+	for _, until := range ps.Running {
+		if until.After(now) {
+			n++
+		}
+	}
+	return n
 }
 
 // RecordTest records how a deep check of a provider ended. A provider that

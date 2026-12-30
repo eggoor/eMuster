@@ -20,6 +20,8 @@ type jobsItem struct {
 	Duration     string `json:"duration,omitempty"`
 	ChangesCount int    `json:"changes_count,omitempty"`
 	Kind         string `json:"kind,omitempty"`
+	Parent       string `json:"parent,omitempty"`
+	Level        int    `json:"level"`
 }
 
 func runJobs(args []string, g globalOptions, d deps, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -61,7 +63,7 @@ func runJobs(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 			// skip broken job dirs
 			continue
 		}
-		item := jobsItem{ID: meta.ID, Status: meta.Status, Provider: meta.Provider, Duration: meta.Duration, Kind: meta.Kind}
+		item := jobsItem{ID: meta.ID, Status: meta.Status, Provider: meta.Provider, Duration: meta.Duration, Kind: meta.Kind, Parent: meta.Parent, Level: meta.level()}
 		if item.ID == "" {
 			item.ID = id
 		}
@@ -83,20 +85,68 @@ func runJobs(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitOK
 	}
 	tw := newTable(stdout)
-	for _, it := range items {
+	printJobTree(items, func(it jobsItem, depth int) {
 		changes := fmt.Sprintf("%d", it.ChangesCount)
 		if it.Kind == "api" {
 			changes = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\tchanges=%s\n", it.ID, it.Status, it.Provider, it.Duration, changes)
-	}
+		indent := ""
+		if depth > 0 {
+			indent = strings.Repeat("  ", depth) + "- "
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\tchanges=%s\n", indent+it.ID, it.Status, it.Provider, it.Duration, changes)
+	})
 	_ = tw.Flush()
 	return exitOK
 }
 
+// printJobTree calls print for every job, the newest first, and after each job for
+// the ones started from inside it, in the order they started. A job whose parent
+// was removed counts as one without a parent.
+func printJobTree(items []jobsItem, print func(it jobsItem, depth int)) {
+	known := make(map[string]bool, len(items))
+	for _, it := range items {
+		known[it.ID] = true
+	}
+	children := map[string][]jobsItem{}
+	for i := len(items) - 1; i >= 0; i-- { // items has the newest first
+		if it := items[i]; known[it.Parent] && it.Parent != it.ID {
+			children[it.Parent] = append(children[it.Parent], it)
+		}
+	}
+	var walk func(it jobsItem, depth int)
+	walk = func(it jobsItem, depth int) {
+		print(it, depth)
+		for _, c := range children[it.ID] {
+			walk(c, depth+1)
+		}
+	}
+	for _, it := range items {
+		if !known[it.Parent] || it.Parent == it.ID {
+			walk(it, 0)
+		}
+	}
+}
+
+// childJobs returns the ids of the jobs started from inside a job, oldest first.
+func childJobs(stateDir, id string) []string {
+	entries, err := os.ReadDir(filepath.Join(stateDir, "jobs"))
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, e := range entries { // sorted by name, which starts with the time
+		if meta, err := loadJobMeta(ensureJobDir(stateDir, e.Name())); err == nil && meta.Parent == id {
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids
+}
+
 type showResult struct {
-	Job     jobMeta  `json:"job"`
-	LogTail []string `json:"log_tail,omitempty"`
+	Job      jobMeta  `json:"job"`
+	Children []string `json:"children,omitempty"`
+	LogTail  []string `json:"log_tail,omitempty"`
 }
 
 func runShow(args []string, g globalOptions, d deps, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -122,8 +172,9 @@ func runShow(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitError
 	}
 	tail, _ := tailLines(filepath.Join(jobDir, "output.log"), 40)
+	children := childJobs(dirs.State, jobID)
 	if g.JSON {
-		return writeJSON(stdout, stderr, showResult{Job: meta, LogTail: tail})
+		return writeJSON(stdout, stderr, showResult{Job: meta, Children: children, LogTail: tail})
 	}
 	// print job.json
 	b, err := os.ReadFile(filepath.Join(jobDir, "job.json"))
@@ -132,6 +183,12 @@ func runShow(args []string, g globalOptions, d deps, stdin io.Reader, stdout, st
 		return exitError
 	}
 	fmt.Fprintln(stdout, string(b))
+	if len(children) > 0 {
+		fmt.Fprintln(stdout, "--- jobs started from inside this one ---")
+		for _, id := range children {
+			fmt.Fprintln(stdout, id)
+		}
+	}
 	if len(tail) > 0 {
 		fmt.Fprintln(stdout, "--- output.log (tail) ---")
 		for _, line := range tail {

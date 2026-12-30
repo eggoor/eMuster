@@ -163,6 +163,9 @@ func runCheck(args []string, g globalOptions, d deps, stdin io.Reader, stdout, s
 		fmt.Fprintln(stderr, err)
 		return exitError
 	}
+	if deep && refuseInJob(dirs, d, "check --deep", stderr) {
+		return exitError
+	}
 	var setupArgs []string
 	if deep {
 		setupArgs = []string{"--no-check"} // the check below tests everything anyway

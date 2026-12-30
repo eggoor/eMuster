@@ -23,7 +23,16 @@ type Request struct {
 	Capabilities  []string
 	AllowPaid     bool
 	AllowTraining bool
-	MinStrength   int
+	// By limits who does the job: "agent" for agent CLIs, "api" for API
+	// providers, empty for both.
+	By string
+	// Nested is set for a job started from inside another one. That job's
+	// permissions apply too: ForbidPaid and ForbidTraining cannot be lifted by
+	// AllowPaid and AllowTraining.
+	Nested         bool
+	ForbidPaid     bool
+	ForbidTraining bool
+	MinStrength    int
 	// HasSecret reports whether the named secret can be resolved. When nil, secrets are assumed present.
 	HasSecret func(name string) bool
 }
@@ -79,6 +88,7 @@ func selectAuto(cat config.Catalog, st state.File, req Request, lookPath func(st
 	type cand struct {
 		p    config.Provider
 		rate float64
+		used time.Time
 	}
 	var cands []cand
 	var skips []Skip
@@ -87,7 +97,8 @@ func selectAuto(cat config.Catalog, st state.File, req Request, lookPath func(st
 			skips = append(skips, Skip{ID: p.ID, Reason: reason})
 			continue
 		}
-		cands = append(cands, cand{p: p, rate: successRate(st.Providers[p.ID])})
+		ps := st.Providers[p.ID]
+		cands = append(cands, cand{p: p, rate: successRate(ps), used: ps.LastUsed})
 	}
 	sort.Slice(cands, func(i, j int) bool {
 		a, b := cands[i], cands[j]
@@ -100,6 +111,9 @@ func selectAuto(cat config.Catalog, st state.File, req Request, lookPath func(st
 		if a.rate != b.rate {
 			return a.rate > b.rate
 		}
+		if !a.used.Equal(b.used) {
+			return a.used.Before(b.used)
+		}
 		return a.p.ID < b.p.ID
 	})
 	out := make([]config.Provider, 0, len(cands))
@@ -107,6 +121,31 @@ func selectAuto(cat config.Catalog, st state.File, req Request, lookPath func(st
 		out = append(out, c.p)
 	}
 	return out, skips
+}
+
+// Spread moves candidates that other jobs are using behind idle ones, so that
+// parallel jobs do not share one provider's limit. Only providers of the same
+// kind and cost change places: a busy free provider never gives way to a paid
+// one, nor an agent CLI to an API provider.
+func Spread(candidates []config.Provider, st state.File, now time.Time) []config.Provider {
+	type class struct{ kind, cost string }
+	groups := map[class][]config.Provider{}
+	for _, p := range candidates {
+		c := class{p.Kind, p.Cost}
+		groups[c] = append(groups[c], p)
+	}
+	for _, g := range groups {
+		sort.SliceStable(g, func(i, j int) bool {
+			return state.RunningJobs(st.Providers[g[i].ID], now) < state.RunningJobs(st.Providers[g[j].ID], now)
+		})
+	}
+	out := make([]config.Provider, 0, len(candidates))
+	for _, p := range candidates {
+		c := class{p.Kind, p.Cost}
+		out = append(out, groups[c][0])
+		groups[c] = groups[c][1:]
+	}
+	return out
 }
 
 func successRate(ps state.ProviderState) float64 {
@@ -128,6 +167,16 @@ func skipReason(p config.Provider, named bool, st state.File, req Request, lookP
 			return "capability code missing", true
 		}
 	}
+	if req.By != "" && p.Kind != req.By {
+		switch {
+		case req.Nested:
+			return "agent CLI (a job inside a job may use only API providers)", true
+		case p.Kind == "agent":
+			return "agent CLI (--by api)", true
+		default:
+			return "API provider (--by agent)", true
+		}
+	}
 	for _, cap := range req.Capabilities {
 		if !hasCapability(p.Capabilities, cap) {
 			return "capability " + cap + " missing", true
@@ -137,6 +186,9 @@ func skipReason(p config.Provider, named bool, st state.File, req Request, lookP
 	if cost == "" {
 		cost = "paid"
 	}
+	if cost == "paid" && req.ForbidPaid {
+		return "paid (the job this one runs in does not allow it)", true
+	}
 	if cost == "paid" && !req.AllowPaid {
 		return "paid (use --allow-paid)", true
 	}
@@ -144,8 +196,11 @@ func skipReason(p config.Provider, named bool, st state.File, req Request, lookP
 	if dp == "" {
 		dp = "unknown"
 	}
+	if dp == "trains" && req.ForbidTraining {
+		return "trains on data (the job this one runs in does not allow it)", true
+	}
 	if dp == "trains" && !req.AllowTraining {
-		return "trains on data (use --allow-training)", true
+		return "trains on data (--allow-training=false)", true
 	}
 	strength := p.Strength
 	if strength == 0 {
