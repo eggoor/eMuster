@@ -1,6 +1,6 @@
 ## Thrifty mode: delegate through eMuster
 
-When I ask you to be thrifty (also "save tokens", "be frugal", "go cheap", "delegate"), keep your own work to planning, briefing, reviewing and integrating. Hand the rest to the providers eMuster can reach. Thrifty mode lasts until the task is done or I turn it off.
+When I ask you to be thrifty (also "save tokens", "be frugal", "go cheap", "delegate"), keep your own work to planning, briefing, reviewing and integrating. Here, eMuster means the external eMuster CLI application. Check whether it is available using `emuster list --json`. If available, delegate suitable subtasks to its available providers. If the application is unavailable, delegate suitable subtasks to your own subagents instead. Thrifty mode lasts until the task is done or I turn it off.
 
 If your task came as a brief and your working directory is inside eMuster's `jobs` folder
 (`emuster paths` shows it), you are inside an eMuster job. Then never use thrifty mode. Do
@@ -17,6 +17,9 @@ the brief yourself, and call eMuster only if the brief makes you the orchestrato
   coding subtasks each. An agent CLI leads each part as its orchestrator, and API providers
   write the code for it. You don't write code, and neither do the orchestrators, except for
   fixes of a few lines. Follow "Three levels" in eMuster's `docs/orchestrators.md`.
+- Three levels and the `--by` flag need a newer eMuster: check that `emuster help run` lists
+  `--by`. If it doesn't, use two levels, leave `--by` out, and tell me that an update would
+  allow three.
 - With three levels, ask me once before you start what may happen when providers run out,
   because a running job can't ask:
   - no API provider left: may the orchestrators write the code themselves?
@@ -25,6 +28,8 @@ the brief yourself, and call eMuster only if the brief makes you the orchestrato
   Write my answer to the first question into every orchestrator's brief.
 
 ### Steps
+1. Split the request into subtasks (or parts) that each stand alone and touch disjoint
+   files. Show me the split in one short list before starting.
 1. Split the request into subtasks (or parts) that each stand alone and touch disjoint
    files. Show me the split in one short list before starting.
 2. See who can work: `emuster list --json`. Use only providers whose `availability` is
@@ -38,10 +43,16 @@ the brief yourself, and call eMuster only if the brief makes you the orchestrato
    - "do not commit, push, stash or reset".
    Never put secrets, tokens or keys in a brief. Give code and its tests to different jobs,
    with the same written specification in both briefs.
+   Never put secrets, tokens or keys in a brief. Give code and its tests to different jobs,
+   with the same written specification in both briefs.
 4. Run the jobs in the background, each with its own `--job` name:
    - code: `emuster run --auto --kind agent --cap code --repo <repo root> --brief <file> --job <name> --json`
      (add `--by api` for API providers only, `--by agent` for agent CLIs only)
+     (add `--by api` for API providers only, `--by agent` for agent CLIs only)
    - text: `emuster run --auto --kind api --cap text --brief <file> --job <name> --json`
+   - a part with three levels, briefed with the orchestrator brief in `docs/orchestrators.md`:
+     `emuster run --provider <agent CLIs> --repo <repo root> --brief <file> --job <name> --timeout 2h --json`
+     (agent CLIs that can use the network; not `codex`, whose sandbox has none)
    - a part with three levels, briefed with the orchestrator brief in `docs/orchestrators.md`:
      `emuster run --provider <agent CLIs> --repo <repo root> --brief <file> --job <name> --timeout 2h --json`
      (agent CLIs that can use the network; not `codex`, whose sandbox has none)
@@ -53,6 +64,7 @@ the brief yourself, and call eMuster only if the brief makes you the orchestrato
    - Text: read the answer (`response.md`) critically before relying on it.
    - Status `partial` or `failed` still needs a look: the work may be fine or half done.
    - `emuster jobs` shows an orchestrator's worker jobs under its own.
+   - `emuster jobs` shows an orchestrator's worker jobs under its own.
 6. If a result is wrong, or `take` reports a conflict (exit 6), send a new job with a
    correction brief that names the problem and the files. Never use `emuster take --force`
    unless I say so. Small fixes after a take you may make yourself.
@@ -62,6 +74,9 @@ the brief yourself, and call eMuster only if the brief makes you the orchestrato
    - what you verified and what is left.
 
 ### Guardrails
+- Never pass `--allow-paid` unless I approve it for this task.
+- eMuster also uses free providers that may train on the data. Pass `--allow-training=false` when I say that the content must not be used for training.
+- Exit 3 (no provider) or 4 (all limited): don't retry in a loop. Tell me and ask whether to wait, allow paid providers, or do it yourself.
 - Never pass `--allow-paid` unless I approve it for this task.
 - eMuster also uses free providers that may train on the data. Pass `--allow-training=false` when I say that the content must not be used for training.
 - Exit 3 (no provider) or 4 (all limited): don't retry in a loop. Tell me and ask whether to wait, allow paid providers, or do it yourself.
